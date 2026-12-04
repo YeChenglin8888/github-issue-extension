@@ -1,4 +1,18 @@
+<div align="center">
+
+<img src="./icons/icon128.png" width="76" height="76" alt="GitHub Issue Triage Agent Icon" />
+
 # GitHub Issue Triage Agent
+
+**面向开源仓库维护者的 Autonomous Triage Agent 浏览器扩展（Manifest V3）**
+
+[![Manifest V3](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-111827?logo=googlechrome&logoColor=white)](./manifest.json)
+[![Agent Runtime](https://img.shields.io/badge/Agent-ReAct_Tool_Calling-0969da)](./agent/runtime.js)
+[![Zero Build](https://img.shields.io/badge/Architecture-Zero--Build_ES_Modules-15803d)](./background.js)
+
+**简体中文** · [English](./README_EN.md)
+
+</div>
 
 一款从**开源仓库维护者（Maintainer）**视角出发设计的 **Autonomous Agent 浏览器扩展（Manifest V3）**。
 
