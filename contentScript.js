@@ -8,6 +8,15 @@
   const ISSUE_DETAIL_RE = /^\/([^/]+)\/([^/]+)\/issues\/(\d+)(?:[/?#].*)?$/;
   const ISSUE_LIST_RE = /^\/([^/]+)\/([^/]+)\/issues\/?(?:[?#].*)?$/;
 
+  const QUICK_PRESETS = {
+    deepseek: { provider: 'openai', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+    openai: { provider: 'openai', baseUrl: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+    gemini: { provider: 'gemini', baseUrl: '', model: 'gemini-2.5-flash' },
+    qwen: { provider: 'openai', baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+    siliconflow: { provider: 'openai', baseUrl: 'https://api.siliconflow.cn/v1', model: 'deepseek-ai/DeepSeek-V3' },
+    ollama: { provider: 'openai', baseUrl: 'http://localhost:11434/v1', model: 'qwen2.5:7b' }
+  };
+
   let mountedRouteKey = null;
   let activePort = null;
   let currentPanelSync = null;
@@ -64,7 +73,6 @@
     const comments = [];
     const seenBodies = new Set();
 
-    // Classic & React GitHub Issue containers
     const containers = Array.from(
       document.querySelectorAll(
         '.timeline-comment, [data-testid="issue-body"], [data-testid="comment-viewer-outer-box"]'
@@ -93,7 +101,6 @@
       comments.push({ author, role, body, reactions: 0 });
     }
 
-    // Fallback if DOM layout changed
     if (comments.length === 0) {
       const rawMd = Array.from(document.querySelectorAll('.js-comment-body, .markdown-body'));
       for (const node of rawMd) {
@@ -112,10 +119,7 @@
     return {
       title,
       fingerprint,
-      extracted: {
-        comments,
-        rawContent
-      }
+      extracted: { comments, rawContent }
     };
   }
 
@@ -219,10 +223,11 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 12px;
+        gap: 10px;
         padding: 10px 14px;
         background: ${t.subtle};
         border-bottom: 1px solid ${t.border};
+        flex-wrap: wrap;
       }
       .topbar-left {
         display: flex;
@@ -274,7 +279,7 @@
         display: flex;
         align-items: center;
         gap: 6px;
-        flex-shrink: 0;
+        flex-wrap: wrap;
       }
       .seg {
         display: inline-flex;
@@ -325,6 +330,29 @@
         gap: 12px;
       }
       .content.hidden { display: none; }
+      .setup-bar {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding: 10px 12px;
+        border-radius: 8px;
+        border: 1px solid ${t.border};
+        background: ${t.subtle};
+      }
+      .setup-bar select,
+      .setup-bar input {
+        padding: 5px 9px;
+        border-radius: 6px;
+        border: 1px solid ${t.border};
+        background: ${t.bg};
+        color: ${t.text};
+        font-size: 12px;
+      }
+      .setup-bar input {
+        flex: 1;
+        min-width: 180px;
+      }
       .trace-bar {
         border: 1px solid ${t.border};
         border-radius: 8px;
@@ -389,6 +417,7 @@
         align-items: center;
         justify-content: space-between;
         gap: 8px;
+        flex-wrap: wrap;
       }
       .card-label {
         font-size: 11.5px;
@@ -523,30 +552,56 @@
     const topbar = el('div', 'topbar');
     const left = el('div', 'topbar-left');
     const dot = el('span', 'dot');
-    const brand = el('span', 'brand', 'Triage Agent');
+    const brand = el('span', 'brand', 'Issue Agent');
     const statusBadge = el('span', 'badge', `#${route.number}`);
     left.append(dot, brand, statusBadge);
 
     const right = el('div', 'topbar-right');
+
+    // Persona Role Switcher: Maintainer vs Contributor
+    const roleSeg = el('div', 'seg');
+    const maintRoleBtn = el('button', 'active', '维护者视角');
+    const contribRoleBtn = el('button', '', '贡献者视角');
+    let selectedRole = 'maintainer';
+
+    // Investigation Depth Switcher: Deep vs Fast
     const modeSeg = el('div', 'seg');
     const deepBtn = el('button', 'active', 'Deep');
     const fastBtn = el('button', '', 'Fast');
     let selectedMode = 'deep';
+
+    const setRoleUI = (r, triggerSwitch = false) => {
+      selectedRole = r === 'contributor' ? 'contributor' : 'maintainer';
+      maintRoleBtn.classList.toggle('active', selectedRole === 'maintainer');
+      contribRoleBtn.classList.toggle('active', selectedRole === 'contributor');
+      if (triggerSwitch) {
+        chrome.runtime.sendMessage({
+          action: 'saveQuickSetup',
+          payload: { defaultRole: selectedRole }
+        });
+        loadOrRunForActiveRole();
+      }
+    };
 
     const setModeUI = (m) => {
       selectedMode = m === 'fast' ? 'fast' : 'deep';
       deepBtn.classList.toggle('active', selectedMode === 'deep');
       fastBtn.classList.toggle('active', selectedMode === 'fast');
     };
+
+    maintRoleBtn.addEventListener('click', () => setRoleUI('maintainer', true));
+    contribRoleBtn.addEventListener('click', () => setRoleUI('contributor', true));
+    roleSeg.append(maintRoleBtn, contribRoleBtn);
+
     deepBtn.addEventListener('click', () => setModeUI('deep'));
     fastBtn.addEventListener('click', () => setModeUI('fast'));
     modeSeg.append(deepBtn, fastBtn);
 
     const copilotBtn = el('button', 'btn', '侧边工作台');
-    const runBtn = el('button', 'btn', '重新分析');
+    const runBtn = el('button', 'btn', '重跑');
     const foldBtn = el('button', 'btn', '收起');
     const topToast = el('span', 'toast');
-    right.append(topToast, modeSeg, copilotBtn, runBtn, foldBtn);
+    right.append(topToast, roleSeg, modeSeg, copilotBtn, runBtn, foldBtn);
     topbar.append(left, right);
 
     const content = el('div', 'content');
@@ -626,57 +681,273 @@
       return { wrap, sumLeft, renderItems };
     }
 
-    function renderError(errMsg) {
+    // Zero-jump inline quick setup when user hasn't configured an API Key yet
+    function renderInlineQuickSetup() {
       dot.className = 'dot warn';
+      statusBadge.className = 'badge badge-amber';
+      statusBadge.textContent = '30秒极速启用';
       runBtn.disabled = false;
-      runBtn.textContent = '重试';
+      content.replaceChildren();
+
+      const bar = el('div', 'setup-bar');
+      const presetSel = document.createElement('select');
+      [
+        ['deepseek', 'DeepSeek'],
+        ['openai', 'OpenAI'],
+        ['gemini', 'Gemini'],
+        ['qwen', '通义千问'],
+        ['siliconflow', '硅基流动'],
+        ['ollama', '本地 Ollama (免Key)']
+      ].forEach(([val, label]) => {
+        const opt = document.createElement('option');
+        opt.value = val;
+        opt.textContent = label;
+        presetSel.appendChild(opt);
+      });
+
+      const keyInput = document.createElement('input');
+      keyInput.type = 'password';
+      keyInput.placeholder = '在此粘贴对应平台 API Key 即可直接使用...';
+
+      presetSel.addEventListener('change', () => {
+        keyInput.placeholder =
+          presetSel.value === 'ollama'
+            ? '本地 Ollama 无需填写 Key，直接点击保存启用'
+            : '在此粘贴对应平台 API Key 即可直接使用...';
+      });
+
+      const saveRunBtn = el('button', 'btn btn-solid', '保存并立即分析');
+      const moreBtn = el('button', 'btn', '高级设置');
+
+      saveRunBtn.addEventListener('click', () => {
+        const pKey = presetSel.value;
+        const p = QUICK_PRESETS[pKey];
+        const keyVal = keyInput.value.trim();
+        if (pKey !== 'ollama' && !keyVal) {
+          keyInput.focus();
+          return;
+        }
+        chrome.runtime.sendMessage(
+          {
+            action: 'saveQuickSetup',
+            payload: {
+              preset: pKey,
+              provider: p.provider,
+              baseUrl: p.baseUrl,
+              model: p.model,
+              apiKey: keyVal,
+              defaultRole: selectedRole
+            }
+          },
+          () => startStreamingTriage(true)
+        );
+      });
+
+      moreBtn.addEventListener('click', () => chrome.runtime.sendMessage({ action: 'openOptions' }));
+
+      bar.append(presetSel, keyInput, saveRunBtn, moreBtn);
+      content.appendChild(bar);
+    }
+
+    function renderError(errMsg) {
+      if (errMsg === 'NO_API_KEY') {
+        renderInlineQuickSetup();
+        return;
+      }
+      dot.className = 'dot warn';
+      statusBadge.className = 'badge badge-red';
+      statusBadge.textContent = '执行中断';
+      runBtn.disabled = false;
       content.replaceChildren();
 
       const box = el('div', 'notice');
-      if (errMsg === 'NO_API_KEY') {
-        statusBadge.className = 'badge badge-amber';
-        statusBadge.textContent = '待配置密钥';
-        box.appendChild(el('span', '', '尚未配置 LLM API Key（支持 OpenAI / DeepSeek / Gemini）。'));
-        const cfgBtn = el('button', 'btn btn-solid', '前往配置');
-        cfgBtn.addEventListener('click', () => chrome.runtime.sendMessage({ action: 'openOptions' }));
-        box.appendChild(cfgBtn);
-      } else {
-        statusBadge.className = 'badge badge-red';
-        statusBadge.textContent = '执行中断';
-        box.appendChild(el('span', '', errMsg));
-      }
+      box.appendChild(el('span', '', errMsg));
       content.appendChild(box);
     }
 
     function renderIdle() {
       dot.className = 'dot';
       statusBadge.className = 'badge';
-      statusBadge.textContent = '就绪';
+      statusBadge.textContent = selectedRole === 'contributor' ? '贡献者模式就绪' : '维护者模式就绪';
       runBtn.disabled = false;
-      runBtn.textContent = '开始分析';
       content.replaceChildren();
 
       const box = el('div', 'notice');
-      box.appendChild(el('span', 'muted', '手动触发模式：Agent 将按需检索仓库标签、相似单据、源码行与近期提交。'));
-      const goBtn = el('button', 'btn btn-solid', '启动 Agent 分诊');
+      box.appendChild(
+        el(
+          'span',
+          'muted',
+          selectedRole === 'contributor'
+            ? '贡献者视角：评估 PR 撞车风险、难度范围、具体修改文件行号与测试规范。'
+            : '维护者视角：评估信息完整度、核验重复单据、定位源码回归并生成分诊回复。'
+        )
+      );
+      const goBtn = el('button', 'btn btn-solid', '启动 Agent 调查');
       goBtn.addEventListener('click', () => startStreamingTriage(false));
       box.appendChild(goBtn);
       content.appendChild(box);
     }
 
-    function renderSession(session, hasGithubToken, fromCache = false) {
-      const report = session?.report || {};
-      const trace = Array.isArray(session?.trace) ? session.trace : [];
+    function renderSimilarAndDrafts(similar = [], drafts = []) {
+      if (similar.length > 0) {
+        const simCard = el('div', 'card');
+        simCard.appendChild(el('div', 'card-label', `关联单据与已有 PR 核查 (${similar.length})`));
+        similar.forEach((item) => {
+          const row = el('div', 'sim-row');
+          const l = el('div', 'topbar-left');
+          l.append(
+            el('span', 'badge', `${item.isPR ? 'PR' : '#'} ${item.number} · ${item.relation || item.state}`),
+            (() => {
+              const link = el('a', 'sim-link', item.title);
+              link.href = item.url || `https://github.com/${route.owner}/${route.repo}/issues/${item.number}`;
+              link.target = '_blank';
+              link.rel = 'noopener noreferrer';
+              return link;
+            })()
+          );
+          const citeBtn = el('button', 'btn', '引用');
+          citeBtn.addEventListener('click', () => {
+            const ok = insertIntoCommentBox(`Related reference: #${item.number}${item.note ? ` (${item.note})` : ''}`);
+            citeBtn.textContent = ok ? '已填入' : '无评论框';
+            setTimeout(() => (citeBtn.textContent = '引用'), 1400);
+          });
+          row.append(l, citeBtn);
+          simCard.appendChild(row);
+        });
+        content.appendChild(simCard);
+      }
+
+      if (drafts.length > 0) {
+        const draftCard = el('div', 'card');
+        const head = el('div', 'card-head');
+        const tabs = el('div', 'tabs');
+        const actions = el('div', 'topbar-right');
+        const copyBtn = el('button', 'btn', '复制');
+        const insertBtn = el('button', 'btn btn-solid', '填入评论框');
+        actions.append(copyBtn, insertBtn);
+        head.append(tabs, actions);
+
+        const pre = el('pre', 'draft-pre', drafts[0].body || '');
+        let activeIdx = 0;
+
+        const selectDraft = (idx) => {
+          activeIdx = idx;
+          pre.textContent = drafts[idx]?.body || '';
+          Array.from(tabs.children).forEach((b, i) => b.classList.toggle('active', i === idx));
+        };
+
+        drafts.forEach((d, idx) => {
+          const tb = el('button', idx === 0 ? 'tab-btn active' : 'tab-btn', d.scenario || `方案 ${idx + 1}`);
+          tb.addEventListener('click', () => selectDraft(idx));
+          tabs.appendChild(tb);
+        });
+
+        copyBtn.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(drafts[activeIdx]?.body || '');
+          copyBtn.textContent = '已复制';
+          setTimeout(() => (copyBtn.textContent = '复制'), 1400);
+        });
+
+        insertBtn.addEventListener('click', () => {
+          const ok = insertIntoCommentBox(drafts[activeIdx]?.body || '');
+          insertBtn.textContent = ok ? '已填入' : '未找到评论框';
+          setTimeout(() => (insertBtn.textContent = '填入评论框'), 1400);
+        });
+
+        draftCard.append(head, pre);
+        content.appendChild(draftCard);
+      }
+    }
+
+    function renderContributorBody(report, fromCache) {
+      const fit = report.contribution_fit || {};
+      const plan = report.implementation_plan || {};
+      const similar = Array.isArray(report.verified_similar) ? report.verified_similar : [];
+      const drafts = Array.isArray(report.reply_drafts) ? report.reply_drafts : [];
+
+      const isGood = fit.verdict === 'ready_to_claim';
+      const isRisk = fit.verdict === 'collision_risk' || fit.verdict === 'blocked';
+      statusBadge.className = isGood ? 'badge badge-green' : isRisk ? 'badge badge-red' : 'badge badge-amber';
+      statusBadge.textContent = [
+        '贡献者评估',
+        fit.difficulty || 'medium',
+        fit.verdict_label || fit.verdict || '已评估',
+        fromCache ? '缓存' : null
+      ]
+        .filter(Boolean)
+        .join(' · ');
+
+      const bento = el('div', 'bento');
+
+      // Card 1: Contribution Fit & Collision Risk
+      const fitCard = el('div', 'card');
+      const fitHead = el('div', 'card-head');
+      fitHead.append(
+        el('span', 'card-label', '认领价值与撞车排查'),
+        el('span', 'badge badge-blue', `难度: ${fit.difficulty || 'intermediate'}`)
+      );
+      fitCard.appendChild(fitHead);
+      fitCard.appendChild(el('div', 'headline', fit.verdict_label || '建议结合讨论情况评估'));
+      if (fit.estimated_scope) {
+        fitCard.appendChild(el('div', 'mono', `预计改动范围：${fit.estimated_scope}`));
+      }
+      if (fit.reason) {
+        fitCard.appendChild(el('div', 'muted', fit.reason));
+      }
+      if (fit.collision_status) {
+        const colBadge = el('div', isRisk ? 'badge badge-red' : 'badge', `撞车检查: ${fit.collision_status}`);
+        colBadge.style.whiteSpace = 'normal';
+        fitCard.appendChild(colBadge);
+      }
+
+      // Card 2: Verification & Repo Conventions
+      const ruleCard = el('div', 'card');
+      ruleCard.appendChild(el('div', 'card-label', '本地复现测试与 PR 规范'));
+      const cl = el('ul', 'checklist');
+      (plan.verification_steps || []).forEach((s) => cl.appendChild(el('li', '', `▸ ${s}`)));
+      (plan.repo_conventions || []).forEach((c) => cl.appendChild(el('li', 'muted', `• 规范: ${c}`)));
+      if (cl.childElementCount === 0) {
+        cl.appendChild(el('li', 'muted', '未探测到特殊脚本限制，请遵循标准测试流程'));
+      }
+      ruleCard.appendChild(cl);
+
+      bento.append(fitCard, ruleCard);
+      content.appendChild(bento);
+
+      // Card 3: Implementation Blueprint & Target Files
+      const codeCard = el('div', 'card');
+      codeCard.appendChild(el('div', 'card-label', '代码修改蓝图与精确落点'));
+      if (report.summary) {
+        codeCard.appendChild(el('div', '', report.summary));
+      }
+      if (plan.fix_strategy) {
+        codeCard.appendChild(el('div', 'muted', `实现思路：${plan.fix_strategy}`));
+      }
+      const files = Array.isArray(plan.target_files) ? plan.target_files : [];
+      if (files.length > 0) {
+        const fRow = el('div', 'chips');
+        files.forEach((f) => {
+          const a = el('a', 'file-pill mono', `${f.path}${f.lines ? ` · ${f.lines}` : ''} ↗`);
+          a.href = f.permalink || `https://github.com/${route.owner}/${route.repo}/blob/HEAD/${f.path}`;
+          a.target = '_blank';
+          a.rel = 'noopener noreferrer';
+          if (f.note) a.title = f.note;
+          fRow.appendChild(a);
+        });
+        codeCard.appendChild(fRow);
+      }
+      content.appendChild(codeCard);
+
+      renderSimilarAndDrafts(similar, drafts);
+    }
+
+    function renderMaintainerBody(report, hasGithubToken, fromCache) {
       const triage = report.triage || {};
       const comp = report.completeness || {};
       const insights = report.code_insights || {};
       const similar = Array.isArray(report.verified_similar) ? report.verified_similar : [];
       const drafts = Array.isArray(report.reply_drafts) ? report.reply_drafts : [];
       const score = typeof comp.score === 'number' ? comp.score : null;
-
-      dot.className = 'dot ready';
-      runBtn.disabled = false;
-      runBtn.textContent = '重跑';
 
       const prio = triage.priority || 'P2';
       statusBadge.className =
@@ -694,19 +965,12 @@
         .filter(Boolean)
         .join(' · ');
 
-      content.replaceChildren();
-
-      // 1. Collapsible Trace Summary
-      const traceUI = renderTraceDrawer(trace, null, false);
-      content.appendChild(traceUI.wrap);
-
-      // 2. Bento Row: Triage Decision + Completeness
       const bento = el('div', 'bento');
 
       const decCard = el('div', 'card');
       const decHead = el('div', 'card-head');
       decHead.append(
-        el('span', 'card-label', '分诊决策'),
+        el('span', 'card-label', '维护者分诊决策'),
         el('span', 'badge badge-blue', `置信度 ${triage.confidence || 'medium'}`)
       );
       decCard.appendChild(decHead);
@@ -763,7 +1027,7 @@
 
       const compCard = el('div', 'card');
       const compHead = el('div', 'card-head');
-      compHead.append(el('span', 'card-label', '信息完整度'), el('span', 'mono', score !== null ? `${score}/100` : '-'));
+      compHead.append(el('span', 'card-label', '报障信息完整度'), el('span', 'mono', score !== null ? `${score}/100` : '-'));
       compCard.appendChild(compHead);
 
       if (score !== null) {
@@ -788,10 +1052,9 @@
       bento.append(decCard, compCard);
       content.appendChild(bento);
 
-      // 3. Summary & Code Localization Card
       const codeCard = el('div', 'card');
       const codeHead = el('div', 'card-head');
-      codeHead.appendChild(el('span', 'card-label', '问题摘要与源码级洞察'));
+      codeHead.appendChild(el('span', 'card-label', '问题摘要与源码回归洞察'));
       if (insights.suspected_regression) {
         codeHead.appendChild(el('span', 'badge badge-amber', `疑似回归: ${insights.suspected_regression}`));
       } else if (insights.good_first_issue_fit) {
@@ -821,89 +1084,37 @@
       }
 
       if (insights.contributor_guide) {
-        const guideBtn = el('button', 'btn', '填入贡献者修复指引 (Mentor Guide)');
+        const guideBtn = el('button', 'btn', '填入社区贡献者引导模板');
         guideBtn.style.alignSelf = 'flex-start';
         guideBtn.addEventListener('click', () => {
           const ok = insertIntoCommentBox(insights.contributor_guide);
           guideBtn.textContent = ok ? '已填入评论框' : '未找到评论框';
-          setTimeout(() => (guideBtn.textContent = '填入贡献者修复指引 (Mentor Guide)'), 1600);
+          setTimeout(() => (guideBtn.textContent = '填入社区贡献者引导模板'), 1600);
         });
         codeCard.appendChild(guideBtn);
       }
-
       content.appendChild(codeCard);
 
-      // 4. Verified Similar Issues / PRs (only rendered if non-empty)
-      if (similar.length > 0) {
-        const simCard = el('div', 'card');
-        simCard.appendChild(el('div', 'card-label', `已核验关联单据 (${similar.length})`));
-        similar.forEach((item) => {
-          const row = el('div', 'sim-row');
-          const l = el('div', 'topbar-left');
-          l.append(
-            el('span', 'badge', `${item.isPR ? 'PR' : '#'} ${item.number} · ${item.relation || item.state}`),
-            (() => {
-              const link = el('a', 'sim-link', item.title);
-              link.href = item.url || `https://github.com/${route.owner}/${route.repo}/issues/${item.number}`;
-              link.target = '_blank';
-              link.rel = 'noopener noreferrer';
-              return link;
-            })()
-          );
-          const citeBtn = el('button', 'btn', '引用');
-          citeBtn.addEventListener('click', () => {
-            const ok = insertIntoCommentBox(
-              `Thanks for reporting this! After checking, this appears related to #${item.number}${item.note ? ` (${item.note})` : ''}.`
-            );
-            citeBtn.textContent = ok ? '已填入' : '无评论框';
-            setTimeout(() => (citeBtn.textContent = '引用'), 1400);
-          });
-          row.append(l, citeBtn);
-          simCard.appendChild(row);
-        });
-        content.appendChild(simCard);
-      }
+      renderSimilarAndDrafts(similar, drafts);
+    }
 
-      // 5. Tabbed Reply Drafts
-      if (drafts.length > 0) {
-        const draftCard = el('div', 'card');
-        const head = el('div', 'card-head');
-        const tabs = el('div', 'tabs');
-        const actions = el('div', 'topbar-right');
-        const copyBtn = el('button', 'btn', '复制');
-        const insertBtn = el('button', 'btn btn-solid', '填入评论框');
-        actions.append(copyBtn, insertBtn);
-        head.append(tabs, actions);
+    function renderSession(session, hasGithubToken, fromCache = false) {
+      const report = session?.report || {};
+      const trace = Array.isArray(session?.trace) ? session.trace : [];
+      const persona = report.persona || session?.role || selectedRole;
 
-        const pre = el('pre', 'draft-pre', drafts[0].body || '');
-        let activeIdx = 0;
+      dot.className = 'dot ready';
+      runBtn.disabled = false;
+      runBtn.textContent = '重跑';
+      content.replaceChildren();
 
-        const selectDraft = (idx) => {
-          activeIdx = idx;
-          pre.textContent = drafts[idx]?.body || '';
-          Array.from(tabs.children).forEach((b, i) => b.classList.toggle('active', i === idx));
-        };
+      const traceUI = renderTraceDrawer(trace, null, false);
+      content.appendChild(traceUI.wrap);
 
-        drafts.forEach((d, idx) => {
-          const tb = el('button', idx === 0 ? 'tab-btn active' : 'tab-btn', d.scenario || `方案 ${idx + 1}`);
-          tb.addEventListener('click', () => selectDraft(idx));
-          tabs.appendChild(tb);
-        });
-
-        copyBtn.addEventListener('click', async () => {
-          await navigator.clipboard.writeText(drafts[activeIdx]?.body || '');
-          copyBtn.textContent = '已复制';
-          setTimeout(() => (copyBtn.textContent = '复制'), 1400);
-        });
-
-        insertBtn.addEventListener('click', () => {
-          const ok = insertIntoCommentBox(drafts[activeIdx]?.body || '');
-          insertBtn.textContent = ok ? '已填入' : '未找到评论框';
-          setTimeout(() => (insertBtn.textContent = '填入评论框'), 1400);
-        });
-
-        draftCard.append(head, pre);
-        content.appendChild(draftCard);
+      if (persona === 'contributor') {
+        renderContributorBody(report, fromCache);
+      } else {
+        renderMaintainerBody(report, hasGithubToken, fromCache);
       }
     }
 
@@ -921,7 +1132,8 @@
 
       dot.className = 'dot live';
       statusBadge.className = 'badge badge-blue';
-      statusBadge.textContent = selectedMode === 'fast' ? 'Fast 分析中' : 'Agent 调查中';
+      statusBadge.textContent =
+        selectedRole === 'contributor' ? '贡献者雷达调查中' : '维护者分诊调查中';
       runBtn.disabled = true;
 
       const liveItems = [];
@@ -981,6 +1193,7 @@
       port.postMessage({
         cmd: 'startTriage',
         mode: selectedMode,
+        role: selectedRole,
         forceRefresh,
         issuePayload: {
           owner: route.owner,
@@ -993,18 +1206,56 @@
       });
     }
 
+    function loadOrRunForActiveRole() {
+      const parsed = extractStructuredIssue();
+      if (!parsed) return;
+
+      chrome.runtime.sendMessage({ action: 'getSettings' }, (sRes) => {
+        const settings = sRes?.settings || {};
+        if (!settings.hasApiKey) {
+          renderInlineQuickSetup();
+          return;
+        }
+        chrome.runtime.sendMessage(
+          {
+            action: 'getSession',
+            payload: {
+              owner: route.owner,
+              repo: route.repo,
+              number: route.number,
+              fingerprint: parsed.fingerprint,
+              role: selectedRole
+            }
+          },
+          (cRes) => {
+            if (cRes?.ok && cRes.session?.report) {
+              renderSession(cRes.session, cRes.hasGithubToken, true);
+              return;
+            }
+            if (settings.autoAnalyze !== false) {
+              startStreamingTriage(false);
+            } else {
+              renderIdle();
+            }
+          }
+        );
+      });
+    }
+
     runBtn.addEventListener('click', () => startStreamingTriage(true));
 
     return {
       host,
+      getSelectedRole: () => selectedRole,
+      setRoleUI,
       setModeUI,
-      renderIdle,
-      renderSession,
-      startStreamingTriage
+      renderInlineQuickSetup,
+      loadOrRunForActiveRole,
+      renderSession
     };
   }
 
-  // Minimalist Batch Quick-Triage Bar on /owner/repo/issues list page
+  // Dual-persona Issue List Bar on /owner/repo/issues
   function mountIssueListEnhancer(route) {
     if (document.querySelector(`[${LIST_BAR_ATTR}="${route.key}"]`)) return;
 
@@ -1038,6 +1289,32 @@
         background: ${dark ? '#111318' : '#ffffff'};
         color: ${dark ? '#eceff4' : '#111827'};
         font-size: 12.5px;
+        flex-wrap: wrap;
+      }
+      .right {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .seg {
+        display: inline-flex;
+        border: 1px solid ${dark ? '#262b36' : '#e5e7eb'};
+        border-radius: 6px;
+        padding: 1px;
+      }
+      .seg button {
+        border: none;
+        background: transparent;
+        color: ${dark ? '#8b93a5' : '#6b7280'};
+        font-size: 11.5px;
+        padding: 3px 8px;
+        border-radius: 5px;
+        cursor: pointer;
+      }
+      .seg button.active {
+        background: ${dark ? '#1c2029' : '#f3f4f6'};
+        color: ${dark ? '#eceff4' : '#111827'};
+        font-weight: 550;
       }
       .muted { color: ${dark ? '#8b93a5' : '#6b7280'}; }
       .btn {
@@ -1055,12 +1332,40 @@
     shadow.appendChild(style);
 
     const bar = el('div', 'bar');
-    const info = el('span', 'muted', 'Triage Agent · 批量快筛当前列表页 Issue 优先级与类别');
-    const scanBtn = el('button', 'btn', '批量快筛本页');
-    bar.append(info, scanBtn);
+    const info = el('span', 'muted', 'Issue Agent · 选择视角一键扫描当前列表');
+
+    const right = el('div', 'right');
+    const seg = el('div', 'seg');
+    const mBtn = el('button', 'active', '维护者快筛');
+    const cBtn = el('button', '', '贡献者寻宝雷达');
+    let listRole = 'maintainer';
+
+    mBtn.addEventListener('click', () => {
+      listRole = 'maintainer';
+      mBtn.classList.add('active');
+      cBtn.classList.remove('active');
+      scanBtn.textContent = '扫描优先级与分类';
+    });
+    cBtn.addEventListener('click', () => {
+      listRole = 'contributor';
+      cBtn.classList.add('active');
+      mBtn.classList.remove('active');
+      scanBtn.textContent = '扫描可认领 PR 机会';
+    });
+    seg.append(mBtn, cBtn);
+
+    const scanBtn = el('button', 'btn', '扫描优先级与分类');
+    right.append(seg, scanBtn);
+    bar.append(info, right);
     shadow.appendChild(bar);
 
     listAnchor.parentNode.insertBefore(host, listAnchor);
+
+    chrome.runtime.sendMessage({ action: 'getSettings' }, (res) => {
+      if (res?.settings?.defaultRole === 'contributor') {
+        cBtn.click();
+      }
+    });
 
     scanBtn.addEventListener('click', () => {
       const links = Array.from(
@@ -1086,24 +1391,27 @@
       }
 
       if (items.length === 0) {
-        info.textContent = '未检测到可快筛的 Issue 条目';
+        info.textContent = '未检测到可扫描的 Issue 条目';
         return;
       }
 
       scanBtn.disabled = true;
-      scanBtn.textContent = '快筛中...';
+      scanBtn.textContent = '扫描中...';
 
       chrome.runtime.sendMessage(
         {
           action: 'batchListTriage',
-          payload: { owner: route.owner, repo: route.repo, issues: items }
+          payload: { owner: route.owner, repo: route.repo, issues: items, role: listRole }
         },
         (res) => {
           scanBtn.disabled = false;
-          scanBtn.textContent = '重新快筛';
+          scanBtn.textContent = listRole === 'contributor' ? '重新扫描机会' : '重新快筛';
 
           if (!res?.ok || !res.results) {
-            info.textContent = res?.error === 'NO_API_KEY' ? '请先在插件设置中配置 API Key' : `快筛失败: ${res?.error || ''}`;
+            info.textContent =
+              res?.error === 'NO_API_KEY'
+                ? '请先点进任一 Issue 或点击插件图标完成 API Key 配置'
+                : `扫描失败: ${res?.error || ''}`;
             return;
           }
 
@@ -1115,10 +1423,12 @@
 
             const pill = document.createElement('span');
             pill.setAttribute(LIST_BADGE_ATTR, numStr);
-            pill.textContent = badge.badge_text || `${badge.priority || 'P2'} · ${badge.category || 'issue'}`;
-            if (badge.tip) pill.title = `${badge.tip}${badge.suggested_label ? ` (建议标签: ${badge.suggested_label})` : ''}`;
+            pill.textContent = badge.badge_text || '已评估';
+            if (badge.tip) pill.title = badge.tip;
 
-            const isHigh = badge.priority === 'P0' || badge.priority === 'P1';
+            const isGoodContrib = listRole === 'contributor' && badge.highlight === 'high';
+            const isUrgentMaint = listRole === 'maintainer' && (badge.priority === 'P0' || badge.priority === 'P1');
+
             Object.assign(pill.style, {
               display: 'inline-block',
               marginLeft: '8px',
@@ -1127,14 +1437,22 @@
               fontSize: '11px',
               fontWeight: '600',
               verticalAlign: 'middle',
-              background: isHigh ? (dark ? 'rgba(248,113,113,0.16)' : '#fef2f2') : dark ? '#1c2029' : '#f3f4f6',
-              color: isHigh ? (dark ? '#f87171' : '#dc2626') : dark ? '#eceff4' : '#374151',
-              border: `1px solid ${isHigh ? 'transparent' : dark ? '#30363d' : '#e5e7eb'}`
+              background: isGoodContrib
+                ? dark ? 'rgba(74,222,128,0.15)' : '#f0fdf4'
+                : isUrgentMaint
+                ? dark ? 'rgba(248,113,113,0.16)' : '#fef2f2'
+                : dark ? '#1c2029' : '#f3f4f6',
+              color: isGoodContrib
+                ? dark ? '#4ade80' : '#15803d'
+                : isUrgentMaint
+                ? dark ? '#f87171' : '#dc2626'
+                : dark ? '#eceff4' : '#374151',
+              border: `1px solid ${isGoodContrib || isUrgentMaint ? 'transparent' : dark ? '#30363d' : '#e5e7eb'}`
             });
             anchor.insertAdjacentElement('afterend', pill);
             count++;
           }
-          info.textContent = `已完成 ${count} 条 Issue 快筛（悬停徽章可看具体原因与推荐标签）`;
+          info.textContent = `已完成 ${count} 条扫描（悬停胶囊查看详情）`;
         }
       );
     });
@@ -1166,7 +1484,6 @@
       return;
     }
 
-    // Detail page
     if (
       mountedRouteKey === route.key &&
       document.querySelector(`[${HOST_ATTR}="${route.key}"]`)
@@ -1193,14 +1510,16 @@
     const panel = createDetailPanel(route);
     anchor.parentNode.insertBefore(panel.host, anchor.nextSibling);
 
-    currentPanelSync = () => {
+    currentPanelSync = (updatedRole) => {
+      if (updatedRole && updatedRole !== panel.getSelectedRole()) return;
       chrome.runtime.sendMessage(
         {
           action: 'getSession',
           payload: {
             owner: route.owner,
             repo: route.repo,
-            number: route.number
+            number: route.number,
+            role: panel.getSelectedRole()
           }
         },
         (res) => {
@@ -1215,39 +1534,16 @@
       if (chrome.runtime.lastError) return;
       const settings = sRes?.settings || {};
       panel.setModeUI(settings.defaultMode || 'deep');
-
-      // Check existing cached session first
-      chrome.runtime.sendMessage(
-        {
-          action: 'getSession',
-          payload: {
-            owner: route.owner,
-            repo: route.repo,
-            number: route.number,
-            fingerprint: parsed.fingerprint
-          }
-        },
-        (cRes) => {
-          if (cRes?.ok && cRes.session?.report) {
-            panel.renderSession(cRes.session, cRes.hasGithubToken, true);
-            return;
-          }
-          if (settings.autoAnalyze !== false) {
-            panel.startStreamingTriage(false);
-          } else {
-            panel.renderIdle();
-          }
-        }
-      );
+      panel.setRoleUI(settings.defaultRole || 'maintainer', false);
+      panel.loadOrRunForActiveRole();
     });
   }
 
-  // Bridge for Side Panel requests
   chrome.runtime.onMessage.addListener((req, _sender, sendResponse) => {
     if (req.type === 'SESSION_UPDATED') {
       const route = parseRoute();
       if (route?.kind === 'detail' && `${route.owner}/${route.repo}#${route.number}` === req.issueKey) {
-        currentPanelSync?.();
+        currentPanelSync?.(req.role);
       }
       return false;
     }
@@ -1286,7 +1582,6 @@
     return false;
   });
 
-  // SPA / Turbo navigation observer
   let lastHref = window.location.href;
   setInterval(() => {
     if (window.location.href !== lastHref) {

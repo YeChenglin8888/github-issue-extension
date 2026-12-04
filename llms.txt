@@ -1,0 +1,17 @@
+# GitHub Issue Triage Agent
+
+> Zero-build Chrome Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues, featuring dedicated **Repository Maintainer** and **Open-Source Contributor** personas, 8 GitHub investigation tools, inline Shadow DOM dashboard, Issue List radar, and Chrome Side Panel Copilot.
+
+## Documentation & Entrypoints
+- [AGENTS.md](./AGENTS.md): Deterministic CLI setup, verification (`node scripts/verify.mjs --json`), Chromium `--load-extension` automation, storage schema, and module map for AI Agents.
+- [README.md](./README.md): Simplified Chinese documentation, product design rationale, and user installation guide.
+- [README_EN.md](./README_EN.md): English documentation and quick-start guide.
+
+## Core Source Files
+- [manifest.json](./manifest.json): Chrome Extension Manifest V3 configuration.
+- [agent/runtime.js](./agent/runtime.js): Multi-step ReAct loop, parallel tool dispatcher, and Side Panel chat turn engine.
+- [agent/tools.js](./agent/tools.js): 8 GitHub perception tools with token-free Git Tree fallback.
+- [agent/prompts.js](./agent/prompts.js): Dual-persona (`maintainer` vs `contributor`) system prompts and JSON schemas.
+- [agent/llmClient.js](./agent/llmClient.js): Provider presets (DeepSeek, OpenAI, Gemini, Qwen, SiliconFlow, OpenRouter, Ollama) and dual-protocol Function Calling client.
+- [contentScript.js](./contentScript.js): GitHub SPA/Turbo route observer, closed Shadow DOM UI, and `/issues` list batch radar.
+- [sidepanel/sidepanel.js](./sidepanel/sidepanel.js): Persistent Chrome Side Panel workspace.

@@ -1,0 +1,42 @@
+name: Verify & Package Extension
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  verify-and-pack:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Run deterministic verification
+        run: node scripts/verify.mjs
+
+      - name: Package extension zip
+        run: node scripts/pack.mjs
+
+      - name: Upload unpack-ready extension artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-issue-extension
+          path: dist/github-issue-extension.zip
+
+      - name: Publish GitHub Release on version tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/github-issue-extension.zip
+          generate_release_notes: true

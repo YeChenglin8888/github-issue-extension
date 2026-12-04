@@ -4,56 +4,88 @@
 
 # GitHub Issue Triage Agent
 
-**面向开源仓库维护者的 Autonomous Triage Agent 浏览器扩展（Manifest V3）**
+**面向「仓库维护者」与「开源贡献者」双视角的 Autonomous ReAct Agent 浏览器扩展（Manifest V3）**
 
 [![Manifest V3](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-111827?logo=googlechrome&logoColor=white)](./manifest.json)
-[![Agent Runtime](https://img.shields.io/badge/Agent-ReAct_Tool_Calling-0969da)](./agent/runtime.js)
-[![Zero Build](https://img.shields.io/badge/Architecture-Zero--Build_ES_Modules-15803d)](./background.js)
+[![Dual Persona](https://img.shields.io/badge/Persona-Maintainer_%26_Contributor-0969da)](./agent/prompts.js)
+[![Agent Friendly](https://img.shields.io/badge/AI_Agent_Ready-AGENTS.md_%7C_llms.txt-15803d)](./AGENTS.md)
 
-**简体中文** · [English](./README_EN.md)
+**简体中文** · [English](./README_EN.md) · [AGENTS.md (AI 自动化协议)](./AGENTS.md)
 
 </div>
 
-一款从**开源仓库维护者（Maintainer）**视角出发设计的 **Autonomous Agent 浏览器扩展（Manifest V3）**。
-
-不同于仅对 Issue 文本做单次静态摘要的传统插件，本项目在浏览器端实现了完整的 **ReAct 多步工具调用运行时（Agent Runtime）**——Agent 会根据当前 Issue 的特征自主规划调查路径：拉取仓库真实标签体系、改写检索词并点进历史单据**二次核验**是否真重复、根据报错栈读取仓库源码行生成 **GitHub Permalink 根因定位**、查询近期 Commit **排查回归（Regression）**、解析 `CODEOWNERS` 推荐模块负责人，并通过**页面内嵌极简分诊台 + Chrome 右侧常驻 Side Panel 工作台**构建“自主取证 + 人工确认执行（Human-in-the-Loop）”闭环。
-
 ---
 
-## 一、从“仓库维护者”角度出发的设计思考
+## 一、核心设计洞察：为什么必须区分「仓库维护者」与「开源贡献者」？
 
-| 维护者日常高频痛点 | 传统单次摘要插件的局限 | 本项目的工程解法 |
+面对同一个 GitHub Issue，**仓库维护者（Maintainer）**与**寻求参与开源的贡献者（Contributor）**的核心诉求截然不同。本项目在详情页内嵌工作台、列表页扫描栏与右侧 Side Panel 中实现了**一键无缝切换的双视角独立引擎**（各自独立推理策略、独立 Schema、独立会话缓存）：
+
+| 维度 | 仓库维护者视角（Maintainer Mode） | 开源贡献者视角（Contributor Mode） |
 | :--- | :--- | :--- |
-| **报障信息残缺，反复追问耗精力** | 只做泛泛总结，不识别缺失要素 | 自动输出 `0–100` 信息完整度评分、缺失项清单，并生成匹配原帖语种的礼貌追问草稿 |
-| **疑似重复单多，仅看标题易误判** | 仅靠标题词法搜出列表，误判率高 | Agent 调用 `search_issues_and_prs` 后进一步调用 `get_issue_or_pr_detail` **读取候选单正文与关闭结论核实根因** |
-| **报错栈深，定位代码与回归耗时** | 看不到仓库源码与提交历史 | Agent 自主检索目录树、按行读取源码文件生成带行号跳转链接，并查询文件近期 Commit 提示疑似回归 |
-| **打标与分派繁琐，模型易编造标签** | 自由生成仓库里不存在的标签 | 先调 `get_repo_labels` 与 `get_repo_guidelines`（`CODEOWNERS`），仅推荐真实标签与模块负责人，支持一键审批写入 |
-| **长讨论串爬楼难，静态卡片无法追问** | 粗暴截断文本，无法继续深挖细节 | 长讨论高信噪比压缩（保留主楼 + 维护者回复 + 技术栈楼层 + 最新进展），点击插件图标直开右侧 **Side Panel 多轮调查工作台** |
-| **积压 Issue 列表巡检效率低** | 只能逐个点进详情页查看 | 在 `/:owner/:repo/issues` 列表页提供**一键批量快筛**，直接在标题旁标注优先级与分类胶囊 |
+| **核心目标** | **降噪、分诊、定级、把关、减负** | **避坑防撞车、评估难度、找准代码改点、高质量认领** |
+| **首屏关键决策** | 信息完整度评分（`0–100`）+ 缺失项清单、优先级（`P0–P3`）、处理动作建议 | **可认领性结论 + 撞车风险核查**（是否已有进行中 PR / 已被指派 / 需求尚未定论）+ 难度与耗时预估 |
+| **代码与仓库联动** | 读取报错栈源码定位根因、检索近期 Commit 排查**疑似回归（Regression）**、解析 `CODEOWNERS` 推荐负责人与真实标签 | 定位具体待修改文件与行号蓝图、自动读取 `CONTRIBUTING.md` 与 `package.json` 提取**本地测试命令与 PR 规范** |
+| **评论草稿生成** | 礼貌追问缺失环境信息 / 确认 Bug 排期 / 关联重复单回复 | **附带初步代码分析思路的专业认领评论**（告别无效的 *"Can I work on this?"* 刷屏） |
+| **`/issues` 列表页扫描** | **维护者快筛**：标记 `P0/P1 高优崩溃`、`缺复现信息` | **贡献者寻宝雷达**：高亮 `新手友好 · 可认领`、`逻辑清晰 · 适合提 PR` |
 
 ---
 
-## 二、系统架构
+## 二、极简安装与零门槛上手（面向普通使用者）
+
+本项目采用原生 ES Modules **零构建依赖架构**，提供三种开箱即用方式：
+
+### 方式 A：下载打包好的 ZIP（适合普通用户，无需命令行）
+1. 在本仓库的 **GitHub Actions Artifacts / Releases** 中下载 `github-issue-extension.zip` 并解压（或在本地执行 `npm run pack` 生成）。
+2. 打开 Chrome / Edge 访问 `chrome://extensions`，开启右上角 **开发者模式**。
+3. 点击 **加载已解压的扩展程序（Load unpacked）**，选择解压后的文件夹。
+
+### 方式 B：一行命令自动拉起带插件的浏览器（适合开发者快速验收）
+```bash
+git clone https://github.com/YeChenglin8888/github-issue-extension.git
+cd github-issue-extension
+npm run launch:chrome   # 无需 npm install，自动检测 Chrome/Edge 并挂载扩展打开 GitHub
+```
+
+### 30 秒免跳转极速启用
+安装后无需翻找设置页——直接打开任意 GitHub Issue 页面（或点击右上角插件图标拉开右侧工作台），在**内嵌极速配置条**中选择预设（内置 **DeepSeek / OpenAI / Gemini / 通义千问 / 硅基流动 / OpenRouter / 免 Key 本地 Ollama**），粘贴 API Key 点击保存即可立即运行。设置页还支持**一键连通性测试**与 **JSON 配置剪贴板导入导出**。
+
+---
+
+## 三、面向通用 AI Agent 的阅读与自动化安装协议
+
+为配合 Claude Code、Codex、Antigravity、Cursor、OpenClaw 等通用智能体自动阅读、验证和驱动本插件，仓库根目录内置了标准协议文件与确定性 CLI：
+
+- **[AGENTS.md](./AGENTS.md)**：提供面向 AI Agent 的非交互式安装命令、Playwright/Puppeteer `--load-extension` 挂载代码片段、`chrome.storage.sync` 配置注入结构及模块职责字典。
+- **[llms.txt](./llms.txt)**：符合 `llms.txt` 规范的仓库轻量索引。
+- **机器可读自检与环境探测命令**（零第三方依赖，仅用 Node 内置模块）：
+  ```bash
+  node scripts/verify.mjs --json   # JSON 格式输出 Manifest、文件路径、语法与双角色模块图校验结果
+  node scripts/setup.mjs --json    # JSON 格式输出扩展绝对路径、本机浏览器路径与自动化挂载参数
+  ```
+
+---
+
+## 四、系统架构与 8 大自主感知工具
 
 ```mermaid
 flowchart TD
-    subgraph UI["双形态极简交互层"]
-        Inline["Issue 详情页内嵌分诊台 (Shadow DOM)"]
-        ListBar["Issues 列表页批量快筛栏 (/issues)"]
+    subgraph UI["双视角极简交互层 (Maintainer ⇄ Contributor)"]
+        Inline["Issue 详情页内嵌工作台 (含 30s 免跳转极速配置)"]
+        ListBar["Issues 列表页双模扫描栏 (分诊快筛 / 贡献寻宝雷达)"]
         SidePanel["右侧常驻多轮工作台 (Chrome Side Panel)"]
-        Options["设置中心 (双协议模型 / 步数预算 / 自定义准则)"]
+        Options["设置中心 (7 大预设 / 连通测试 / JSON 导入导出)"]
     end
 
-    subgraph SW["Background Service Worker (Agent Runtime)"]
+    subgraph SW["Background Service Worker (ReAct Agent Runtime)"]
         Port["Port 实时流式事件总线 (chrome.runtime.connect)"]
-        ReAct["ReAct 循环状态机 (并发工具执行 / 超时与中断控制)"]
+        ReAct["双角色 ReAct 循环控制器 (并发工具 / 预算兜底 / 中断)"]
         Compress["长讨论串高信噪比压缩器"]
-        Store["会话、轨迹与指纹缓存 (chrome.storage.local)"]
+        Store["按角色隔离的会话与轨迹缓存 (chrome.storage.local)"]
     end
 
-    subgraph Tools["8 大维护者专用感知工具 & 审批网关"]
-        Read8["8 项只读调查工具 (免 PAT 自动降级支持)"]
-        WriteGate["写操作人工审批网关 (打标签 / 指派 / 填入评论)"]
+    subgraph Tools["8 大 GitHub 感知工具 & 人工审批网关"]
+        Read8["get_repo_labels / guidelines / search_issues / detail / files / read_file / commits / author"]
+        WriteGate["写操作人工审批 (一键打标 / 指派负责人 / 填入评论框)"]
     end
 
     Inline <--> Port
@@ -68,56 +100,24 @@ flowchart TD
 
 ---
 
-## 三、内置的 8 大 Agent 感知工具
-
-Agent 原生支持 **OpenAI 兼容 `tools`（OpenAI / DeepSeek / 通义千问 / OpenRouter 等）** 与 **Google Gemini 原生 `functionDeclarations`** 双协议工具调用：
-
-1. `get_repo_labels`：拉取当前仓库真实 Labels 与描述，消除幻觉标签。
-2. `get_repo_guidelines`：探测并读取 `CODEOWNERS`、`CONTRIBUTING.md` 与 `.github/ISSUE_TEMPLATE`。
-3. `search_issues_and_prs`：由 Agent 自主构造精准关键词检索历史 Open/Closed Issue 与 PR。
-4. `get_issue_or_pr_detail`：读取候选重复单正文与最新维护者评论，完成防幻觉二次核验。
-5. `search_repo_files`：配置 GitHub PAT 时调用 Code Search API；**未配置 PAT 时自动降级为 Git Tree 全仓路径模糊检索**，零配置也可定位源码文件。
-6. `read_repo_file`：按行号切片读取仓库源码并拼装 GitHub 行级 Permalink（`#L40-L68`）。
-7. `list_recent_commits`：按文件路径或全仓拉取近期 Commit，辅助识别近期改动引入的回归 Bug。
-8. `get_author_context`：识别发帖人身份（如 `FIRST_TIME_CONTRIBUTOR` vs `MEMBER`）及本仓近期活动，自动适配回复语气与新手引导深度（支持一键生成 `Good First Issue` 修复指引）。
-
----
-
-## 四、快速安装与使用（零构建依赖，开箱即用）
-
-本项目采用原生 ES Modules 架构，无需安装 Node 依赖或执行打包构建：
-
-1. 克隆仓库到本地：
-   ```bash
-   git clone https://github.com/YeChenglin8888/github-issue-extension.git
-   ```
-2. 打开 Chrome 浏览器，访问 `chrome://extensions`。
-3. 开启右上角 **开发者模式（Developer mode）**。
-4. 点击 **加载已解压的扩展程序（Load unpacked）**，选择 `github-issue-extension` 目录。
-5. 点击浏览器右上角插件图标（或按 `Alt+Shift+I`）拉开右侧 **Triage Workspace**，点击右上角 **设置**：
-   - 选择接口协议（OpenAI 兼容接口或 Google Gemini），填入 API Key（支持任意自定义 Base URL，保存时自动申请域名权限）。
-   - *（可选）* 填入 GitHub Personal Access Token 以提升 API 速率限额并解锁**一键应用标签 / 一键指派负责人**。
-6. 访问任意 GitHub 仓库的 Issue 详情页（自动挂载内嵌极简分诊台并与右侧工作台实时同步）或 `/issues` 列表页（体验一键批量快筛）。
-
----
-
 ## 五、目录结构
 
 ```text
 github-issue-extension/
-├── manifest.json          # Manifest V3 配置（sidePanel / Port / 动态可选域名权限）
-├── background.js          # Service Worker：Side Panel 激活、Port 流式总线与会话同步
-├── contentScript.js       # GitHub Turbo 路由监听、极简 Shadow DOM 分诊台与列表页快筛
+├── AGENTS.md              # 面向通用 AI Agent 的自动化安装、驱动与架构协议
+├── llms.txt               # 面向大模型的仓库轻量导航索引
+├── package.json           # 零依赖脚本入口 (verify / setup / launch:chrome / pack)
+├── manifest.json          # Manifest V3 配置
+├── background.js          # Service Worker：Side Panel 直开、Port 流式总线与双角色路由
+├── contentScript.js       # 详情页双视角 Shadow DOM 工作台、免跳转配置条与列表页雷达
 ├── agent/
-│   ├── runtime.js         # ReAct 多步循环控制器、并发工具调度、预算兜底与多轮追问引擎
-│   ├── tools.js           # 8 个 GitHub 感知工具 Schema 定义、超时保护与轨迹摘要生成
-│   ├── llmClient.js       # OpenAI tools & Gemini functionDeclarations 双协议客户端
-│   └── prompts.js         # 维护者深度调查、多轮协作与批量快筛系统提示词
-├── sidepanel/             # Chrome 右侧常驻多轮对话工作台（支持草稿一键回填评论框）
-├── utils/
-│   ├── github.js          # GitHub REST API 封装与免 Token 目录树自动降级检索
-│   ├── compressor.js      # 长讨论串结构化评分与高信噪比压缩器
-│   └── cache.js           # 分诊报告、工具轨迹与多轮对话历史持久化
-├── options/               # 极简风格配置中心（模型、Deep/Fast 模式、步数预算、自定义准则）
-└── icons/                 # 扩展图标资源（16 / 32 / 48 / 128）
+│   ├── runtime.js         # ReAct 循环状态机、并发工具执行与多轮对话引擎
+│   ├── tools.js           # 8 个 GitHub 调查工具定义与超时保护
+│   ├── llmClient.js       # 7 大服务商预设、连通性测试与 OpenAI/Gemini 双协议客户端
+│   └── prompts.js         # Maintainer 与 Contributor 双角色独立提示词与 JSON Schema
+├── sidepanel/             # Chrome 右侧常驻多轮协作工作台
+├── utils/                 # GitHub API (含免 PAT 目录树降级检索)、长楼压缩器与角色缓存
+├── options/               # 极简配置中心（预设切换、连通测试、JSON 导入导出）
+├── scripts/               # 零依赖自动化脚本 (verify.mjs / setup.mjs / pack.mjs)
+└── .github/workflows/     # CI 自动校验与 Release ZIP 打包流水线
 ```

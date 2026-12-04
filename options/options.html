@@ -9,102 +9,132 @@
 <body>
   <main class="shell">
     <header class="hero">
-      <div class="brand-badge">Maintainer Agent</div>
+      <div class="brand-badge">Dual-Persona Agent</div>
       <h1>GitHub Issue Triage Agent</h1>
-      <p>面向仓库维护者的自主调查与分诊工作台。所有密钥仅保存在当前浏览器本地。</p>
+      <p>同时支持「仓库维护者分诊」与「开源贡献者寻宝/认领指导」双视角，密钥仅存本地浏览器。</p>
     </header>
 
     <form id="optionsForm" class="panel">
       <section class="group">
-        <h2>模型与接口配置</h2>
+        <h2>1. 一键模型预设与连接</h2>
 
         <div class="field-grid">
           <div class="field">
-            <label for="provider">接口协议</label>
-            <select id="provider" name="provider">
-              <option value="openai">OpenAI 兼容（OpenAI / DeepSeek / 通义千问 / OpenRouter）</option>
-              <option value="gemini">Google Gemini 原生接口</option>
+            <label for="preset">快捷服务商预设（免手填 URL）</label>
+            <select id="preset" name="preset">
+              <option value="deepseek">DeepSeek 官方（deepseek-chat）</option>
+              <option value="openai">OpenAI 官方（gpt-4o-mini）</option>
+              <option value="gemini">Google Gemini（gemini-2.5-flash）</option>
+              <option value="qwen">阿里云百炼 / 通义千问（qwen-plus）</option>
+              <option value="siliconflow">硅基流动 SiliconFlow（DeepSeek-V3）</option>
+              <option value="openrouter">OpenRouter（openai/gpt-4o-mini）</option>
+              <option value="ollama">本地 Ollama（免 API Key）</option>
+              <option value="custom">自定义兼容端点...</option>
             </select>
+          </div>
+
+          <div class="field">
+            <label for="provider">底层协议</label>
+            <select id="provider" name="provider">
+              <option value="openai">OpenAI Chat Completions 兼容</option>
+              <option value="gemini">Google Gemini Native</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-grid">
+          <div class="field" id="baseUrlGroup">
+            <label for="baseUrl">API Base URL</label>
+            <input type="url" id="baseUrl" name="baseUrl" placeholder="https://api.deepseek.com/v1" />
           </div>
 
           <div class="field">
             <label for="model">模型名称</label>
-            <input type="text" id="model" name="model" placeholder="gpt-4o-mini / deepseek-chat / gemini-2.5-flash" />
+            <input type="text" id="model" name="model" placeholder="deepseek-chat" />
           </div>
-        </div>
-
-        <div class="field" id="baseUrlGroup">
-          <label for="baseUrl">API Base URL</label>
-          <input type="url" id="baseUrl" name="baseUrl" placeholder="https://api.openai.com/v1" />
-          <span class="hint">支持自定义反向代理或兼容端点（如 <code>https://api.deepseek.com/v1</code>），保存时会自动申请域名访问权限。</span>
         </div>
 
         <div class="field">
           <label for="apiKey">API Key</label>
-          <input type="password" id="apiKey" name="apiKey" placeholder="sk-... 或 AIza..." autocomplete="off" />
+          <input type="password" id="apiKey" name="apiKey" placeholder="粘贴对应平台的 API Key（本地 Ollama 可留空）" autocomplete="off" />
         </div>
       </section>
 
       <section class="group">
-        <h2>Agent 行为与预算控制</h2>
+        <h2>2. 默认视角与 Agent 行为</h2>
 
         <div class="field-grid">
           <div class="field">
-            <label for="defaultMode">默认调查深度</label>
-            <select id="defaultMode" name="defaultMode">
-              <option value="deep">Deep Agent（自主调工具查源码 / 验重复 / 查回归）</option>
-              <option value="fast">Fast Triage（轻量极速分诊）</option>
+            <label for="defaultRole">默认用户角色视角（可在页面随时切换）</label>
+            <select id="defaultRole" name="defaultRole">
+              <option value="maintainer">仓库维护者（Maintainer：分诊 / 查重 / 回归 / 打标回复）</option>
+              <option value="contributor">开源贡献者（Contributor：撞车检查 / 难度评估 / 源码落点 / 认领话术）</option>
             </select>
           </div>
 
+          <div class="field">
+            <label for="defaultMode">默认调查深度</label>
+            <select id="defaultMode" name="defaultMode">
+              <option value="deep">Deep Agent（多步自主调工具核验）</option>
+              <option value="fast">Fast Mode（轻量快速分析）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="field-grid">
           <div class="field">
             <label for="maxAgentSteps">Deep 模式最大工具步数（2–7）</label>
             <input type="number" id="maxAgentSteps" name="maxAgentSteps" min="2" max="7" value="5" />
           </div>
-        </div>
 
-        <div class="field-grid">
           <div class="field">
-            <label for="language">输出语言</label>
+            <label for="language">分析报告语言</label>
             <select id="language" name="language">
-              <option value="zh">简体中文（回复草稿自动跟随原帖语种）</option>
+              <option value="zh">简体中文（回复草稿自动跟随仓库语种）</option>
               <option value="en">English</option>
             </select>
-          </div>
-
-          <div class="field toggle-wrap">
-            <label class="toggle-row">
-              <input type="checkbox" id="autoAnalyze" name="autoAnalyze" />
-              <span>打开 Issue 详情页时自动运行分诊（命中缓存零消耗）</span>
-            </label>
           </div>
         </div>
 
         <div class="field">
-          <label for="customRules">自定义维护者分诊准则（可选）</label>
-          <textarea id="customRules" name="customRules" rows="3" placeholder="例如：凡涉及崩溃或数据丢失一律标 P0；未附最小复现链接的 Bug 一律建议 request_info..."></textarea>
+          <label class="toggle-row">
+            <input type="checkbox" id="autoAnalyze" name="autoAnalyze" />
+            <span>打开 Issue 详情页时自动运行分析（命中缓存不消耗 Token）</span>
+          </label>
+        </div>
+
+        <div class="field">
+          <label for="customRules">自定义补充规则（可选）</label>
+          <textarea id="customRules" name="customRules" rows="2" placeholder="例如：安全漏洞一律标 P0；贡献者模式下优先提示单元测试命令..."></textarea>
         </div>
       </section>
 
       <section class="group">
-        <h2>GitHub 鉴权与写入能力（可选）</h2>
+        <h2>3. GitHub Token 与快捷导入导出（可选）</h2>
 
         <div class="field">
           <label for="githubToken">GitHub Personal Access Token</label>
           <input type="password" id="githubToken" name="githubToken" placeholder="ghp_... / github_pat_..." autocomplete="off" />
-          <span class="hint">不填也可在公开仓库使用全部 8 项只读调查工具；填写后可解除未登录限流、支持私有仓库全文代码检索，并开启<strong>一键打标签 / 一键指派负责人</strong>。</span>
+          <span class="hint">公开仓库不填也可运行全部 8 项调查工具；填写后可提升 API 限额，并解锁维护者模式下的<strong>一键打标签 / 一键指派负责人</strong>。</span>
+        </div>
+
+        <div class="btn-row">
+          <button type="button" id="exportConfigBtn" class="btn">复制配置 JSON</button>
+          <button type="button" id="importConfigBtn" class="btn">从剪贴板导入配置 JSON</button>
+          <span class="hint">方便多设备迁移或配合本地 Agent 自动化脚本一键注入配置。</span>
         </div>
       </section>
 
       <footer class="footer-bar">
         <div class="btn-row">
           <button type="submit" class="btn btn-primary">保存配置</button>
+          <button type="button" id="testConnBtn" class="btn">测试模型连通性</button>
           <button type="button" id="clearCacheBtn" class="btn">清空缓存</button>
         </div>
         <span id="status" class="status" role="status" aria-live="polite"></span>
       </footer>
     </form>
   </main>
-  <script src="options.js"></script>
+  <script type="module" src="options.js"></script>
 </body>
 </html>

@@ -24,6 +24,7 @@ export async function runIssueTriageAgent({
   issuePayload,
   settings,
   mode = 'deep',
+  role = 'maintainer',
   signal,
   onEvent = () => {}
 }) {
@@ -36,11 +37,12 @@ export async function runIssueTriageAgent({
   const initialPrompt = `Repository: ${owner}/${repo}
 Issue #${number}: ${title}
 URL: https://github.com/${owner}/${repo}/issues/${number}
+Active Persona: ${role === 'contributor' ? 'Open-Source Contributor (PR Seeker)' : 'Repository Maintainer'}
 
 Structured & Compressed Issue Thread:
 ${compressedThread}`;
 
-  const systemPrompt = buildTriageAgentSystemPrompt(settings, mode);
+  const systemPrompt = buildTriageAgentSystemPrompt(settings, mode, role);
   const conversation = createConversationState(initialPrompt);
   const maxSteps = mode === 'fast' ? 2 : Math.min(Math.max(Number(settings.maxAgentSteps) || 5, 2), 7);
   const trace = [];
@@ -147,7 +149,7 @@ ${compressedThread}`;
   });
 
   const report = extractJsonObject(finalTurn.text);
-  return { report, trace, mode };
+  return { report, trace, mode, role };
 }
 
 /**
@@ -157,6 +159,7 @@ export async function runSidePanelChatTurn({
   issuePayload,
   existingSession,
   userMessage,
+  role = 'maintainer',
   settings,
   signal,
   onEvent = () => {}
@@ -167,7 +170,8 @@ export async function runSidePanelChatTurn({
   const systemPrompt = buildSidePanelChatSystemPrompt(
     settings,
     { owner, repo, number, title },
-    existingSession?.report || null
+    existingSession?.report || null,
+    role
   );
 
   const compressedThread = compressIssueThread(extracted, 9000);
@@ -254,11 +258,11 @@ ${userMessage}`;
 /**
  * Batch quick-triage for /owner/repo/issues list page.
  */
-export async function runBatchListTriage({ owner, repo, issues, settings, signal }) {
-  const labels = await fetchRepoLabels(owner, repo, settings.githubToken);
+export async function runBatchListTriage({ owner, repo, issues, role = 'maintainer', settings, signal }) {
+  const labels = role === 'maintainer' ? await fetchRepoLabels(owner, repo, settings.githubToken) : [];
   const labelNames = labels.map((l) => l.name);
 
-  const systemPrompt = buildBatchListSystemPrompt(settings, labelNames);
+  const systemPrompt = buildBatchListSystemPrompt(settings, labelNames, role);
   const userText = `Repository: ${owner}/${repo}\nOpen Issues to Quick-Triage:\n${JSON.stringify(
     issues.slice(0, 12),
     null,

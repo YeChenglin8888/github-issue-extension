@@ -1,0 +1,17 @@
+{
+  "name": "github-issue-triage-agent",
+  "version": "1.0.0",
+  "description": "Dual-Persona (Maintainer & Contributor) Autonomous ReAct Agent Chrome Extension for GitHub Issues",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "verify": "node scripts/verify.mjs",
+    "verify:json": "node scripts/verify.mjs --json",
+    "pack": "node scripts/pack.mjs",
+    "setup": "node scripts/setup.mjs",
+    "launch:chrome": "node scripts/setup.mjs --launch"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

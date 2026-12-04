@@ -4,86 +4,52 @@
 
 # GitHub Issue Triage Agent
 
-**Maintainer-First Autonomous Triage Agent & Side Panel Copilot for GitHub Issues (Manifest V3)**
+**Dual-Persona (Maintainer & Contributor) Autonomous ReAct Agent Extension for GitHub Issues (Manifest V3)**
 
 [![Manifest V3](https://img.shields.io/badge/Chrome_Extension-Manifest_V3-111827?logo=googlechrome&logoColor=white)](./manifest.json)
-[![Agent Runtime](https://img.shields.io/badge/Agent-ReAct_Tool_Calling-0969da)](./agent/runtime.js)
-[![Zero Build](https://img.shields.io/badge/Architecture-Zero--Build_ES_Modules-15803d)](./background.js)
+[![Dual Persona](https://img.shields.io/badge/Persona-Maintainer_%26_Contributor-0969da)](./agent/prompts.js)
+[![Agent Friendly](https://img.shields.io/badge/AI_Agent_Ready-AGENTS.md_%7C_llms.txt-15803d)](./AGENTS.md)
 
-[简体中文](./README.md) · **English**
+[简体中文](./README.md) · **English** · [AGENTS.md](./AGENTS.md)
 
 </div>
 
 ---
 
-## Overview
+## 1. Dual-Persona Engine: Maintainer vs. Open-Source Contributor
 
-Unlike one-shot issue summarizers, **GitHub Issue Triage Agent** embeds a multi-step **ReAct Tool-Calling Runtime** directly inside a Chrome Manifest V3 extension. Designed from an **open-source repository maintainer's perspective**, the agent dynamically plans its investigation: grounding recommendations in real repository labels, verifying duplicate candidates by reading historical issue bodies, inspecting stack-trace source lines to generate **GitHub line permalinks**, checking recent commits for **regressions**, parsing `CODEOWNERS` for assignee suggestions, and pairing an inline minimalist Shadow DOM dashboard with a persistent **Chrome Side Panel Copilot**.
+Repository **Maintainers** and external **Open-Source Contributors** look at the exact same GitHub Issue with completely different goals. This extension provides a 1-click **Persona Switcher (`Maintainer` ⇄ `Contributor`)** across the inline issue card, the `/issues` list scanner, and the Chrome Side Panel—each backed by dedicated investigation strategies, schemas, and isolated caches:
 
----
-
-## Core Capabilities
-
-| Maintainer Pain Point | Agentic Solution |
-| :--- | :--- |
-| **Incomplete Bug Reports** | Scores issue completeness (`0–100`), highlights missing details, and drafts language-matched follow-up replies. |
-| **False-Positive Duplicates** | Searches historical issues/PRs (`search_issues_and_prs`) and **reads candidate threads** (`get_issue_or_pr_detail`) to verify shared root causes before claiming duplicates. |
-| **Stack Trace & Regression Hunting** | Searches repo paths (`search_repo_files`), reads exact source lines (`read_repo_file`) with `#Lstart-Lend` permalinks, and inspects `list_recent_commits` to flag suspected regressions. |
-| **Label Hallucinations & Routing** | Calls `get_repo_labels` and `get_repo_guidelines` (`CODEOWNERS`), recommending real labels and module owners with 1-click human-approved write actions. |
-| **Long Threads & Follow-Up Questions** | High-signal thread compression (`utils/compressor.js`) + persistent **Chrome Side Panel** (`Alt+Shift+I` or toolbar icon click) for multi-turn repository investigation. |
-| **Backlog List Scanning** | Injects a lightweight **Batch Quick-Triage** bar on `/:owner/:repo/issues` list pages to tag priority & category pills across visible issues. |
+| Dimension | Maintainer Mode | Contributor Mode (PR Seeker) |
+| :--- | :--- | :--- |
+| **Primary Goal** | Noise reduction, report completeness, duplicate & regression triage, routing | Avoiding PR collisions, estimating difficulty, locating exact files to edit, winning PR merge |
+| **Key Decision Card** | Completeness score (`0–100`) & missing info, priority (`P0–P3`), recommended action | **Claim Readiness + Collision Check** (existing open PRs, assignees, maintainer consensus) + difficulty & scope |
+| **Code & Repo Grounding** | Stack-trace root cause, recent commits for **Regression** detection, real labels & `CODEOWNERS` assignees | Exact file/line modification blueprint + local test commands & PR rules parsed from `CONTRIBUTING.md` & `package.json` |
+| **Comment Drafts** | Polite info requests, bug confirmation, duplicate linking | **High-signal technical claim comments** citing inspected code (replacing spammy *"Can I work on this?"*) |
+| **`/issues` List Scanner** | **Backlog Triage**: flags `P0/P1 Crash`, `Needs Repro` | **Contribution Radar**: highlights `Good 1st PR · Ready to Claim` |
 
 ---
 
-## 8 Built-in Repository Tools (`agent/tools.js`)
+## 2. Effortless Setup for Human Users
 
-Supports native tool calling across **OpenAI-compatible APIs** (`tools` / `tool_calls` — OpenAI, DeepSeek, Qwen, OpenRouter) and **Google Gemini API** (`functionDeclarations`):
-
-1. `get_repo_labels` — Fetch actual repository labels and descriptions.
-2. `get_repo_guidelines` — Read `CODEOWNERS`, `CONTRIBUTING.md`, and `.github/ISSUE_TEMPLATE`.
-3. `search_issues_and_prs` — Multi-query search across open and closed issues & PRs.
-4. `get_issue_or_pr_detail` — Inspect body and recent maintainer comments of candidate duplicates.
-5. `search_repo_files` — Uses GitHub Code Search when a PAT is configured, and **automatically degrades to token-free Git Tree fuzzy path matching** for zero-config public repo code localization.
-6. `read_repo_file` — Slice numbered source lines and generate exact GitHub line permalinks.
-7. `list_recent_commits` — Inspect recent commits (repo-wide or file-scoped) for regression analysis.
-8. `get_author_context` — Check reporter association (`FIRST_TIME_CONTRIBUTOR` vs. `MEMBER`) and generate optional `Good First Issue` contributor fix guides.
+- **Download & Load Unpacked**: Download `github-issue-extension.zip` from GitHub Actions Artifacts / Releases (or run `npm run pack`), unzip, enable **Developer mode** at `chrome://extensions`, and click **Load unpacked**.
+- **One-Command Browser Launch**:
+  ```bash
+  git clone https://github.com/YeChenglin8888/github-issue-extension.git
+  cd github-issue-extension
+  npm run launch:chrome   # Zero npm install needed! Auto-launches Chrome/Edge with extension loaded
+  ```
+- **30-Second Inline Onboarding**: No need to hunt for settings pages—paste your API key directly inside the inline setup bar on any GitHub Issue page (or inside the Side Panel) using built-in **1-click presets** (`DeepSeek`, `OpenAI`, `Google Gemini`, `Qwen`, `SiliconFlow`, `OpenRouter`, or **keyless local `Ollama`**). Includes **1-click Connection Test** and **Clipboard JSON Config Import/Export**.
 
 ---
 
-## Quick Start (Zero Build Required)
+## 3. Built for General AI Agents (`AGENTS.md` & `llms.txt`)
 
-1. **Clone the repository**
-   ```bash
-   git clone https://github.com/YeChenglin8888/github-issue-extension.git
-   ```
-2. **Load unpacked in Chrome**
-   - Open `chrome://extensions` and enable **Developer mode**.
-   - Click **Load unpacked** and select the `github-issue-extension` folder.
-3. **Configure Model API Key**
-   - Click the extension toolbar icon (directly opens the right-hand **Triage Workspace** Side Panel) → **Settings**.
-   - Choose `OpenAI-Compatible` or `Google Gemini`, enter your API Key (and optional GitHub PAT for 1-click label/assignee writes), and save.
-4. **Start Triaging**
-   - Open any GitHub Issue detail page (`https://github.com/<owner>/<repo>/issues/<id>`) or repository `/issues` list page.
+General coding and browser agents (Claude Code, Codex, Antigravity, Cursor, OpenClaw) can inspect, verify, package, and launch this extension deterministically with zero external dependencies:
 
----
-
-## Project Structure
-
-```text
-github-issue-extension/
-├── manifest.json          # Manifest V3 config (sidePanel, streaming Port, optional host permissions)
-├── background.js          # Service Worker: Side Panel activation, Port event bus & session sync
-├── contentScript.js       # Turbo SPA observer, minimalist Shadow DOM triage card & list enhancer
-├── agent/
-│   ├── runtime.js         # ReAct loop controller, parallel tool execution & budget synthesis
-│   ├── tools.js           # 8 GitHub tools (JSON Schemas, timeout guards & trace summaries)
-│   ├── llmClient.js       # Dual-protocol OpenAI tools & Gemini functionDeclarations client
-│   └── prompts.js         # Maintainer triage, interactive Copilot & batch list prompts
-├── sidepanel/             # Persistent Chrome Side Panel multi-turn workspace
-├── utils/
-│   ├── github.js          # GitHub REST API client with token-free Git Tree fallback
-│   ├── compressor.js      # High-signal long thread compressor
-│   └── cache.js           # Session, trace & multi-turn chat persistence
-├── options/               # Minimalist configuration UI
-└── icons/                 # Extension icons (16 / 32 / 48 / 128)
+```bash
+node scripts/verify.mjs --json   # Deterministic JSON verification of manifest, assets, syntax & ESM graph
+node scripts/setup.mjs --json    # Outputs extension path, detected browser binary & Playwright launch args
+node scripts/pack.mjs            # Produces dist/github-issue-extension.zip
 ```
+See [AGENTS.md](./AGENTS.md) and [llms.txt](./llms.txt) for full automation details.

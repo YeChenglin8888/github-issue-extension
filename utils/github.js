@@ -93,7 +93,8 @@ export async function fetchRepoGuidelines(owner, repo, githubToken) {
     'CODEOWNERS',
     '.github/ISSUE_TEMPLATE',
     'CONTRIBUTING.md',
-    '.github/CONTRIBUTING.md'
+    '.github/CONTRIBUTING.md',
+    'package.json'
   ];
 
   const results = await Promise.all(

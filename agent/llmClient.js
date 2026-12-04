@@ -1,14 +1,61 @@
 // agent/llmClient.js
 
+export const PROVIDER_PRESETS = {
+  deepseek: {
+    label: 'DeepSeek (推荐高性价比)',
+    provider: 'openai',
+    baseUrl: 'https://api.deepseek.com/v1',
+    model: 'deepseek-chat'
+  },
+  openai: {
+    label: 'OpenAI 官方',
+    provider: 'openai',
+    baseUrl: 'https://api.openai.com/v1',
+    model: 'gpt-4o-mini'
+  },
+  gemini: {
+    label: 'Google Gemini',
+    provider: 'gemini',
+    baseUrl: '',
+    model: 'gemini-2.5-flash'
+  },
+  qwen: {
+    label: '阿里云百炼 / 通义千问',
+    provider: 'openai',
+    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
+    model: 'qwen-plus'
+  },
+  siliconflow: {
+    label: '硅基流动 SiliconFlow',
+    provider: 'openai',
+    baseUrl: 'https://api.siliconflow.cn/v1',
+    model: 'deepseek-ai/DeepSeek-V3'
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    provider: 'openai',
+    baseUrl: 'https://openrouter.ai/api/v1',
+    model: 'openai/gpt-4o-mini'
+  },
+  ollama: {
+    label: '本地 Ollama (免 Key)',
+    provider: 'openai',
+    baseUrl: 'http://localhost:11434/v1',
+    model: 'qwen2.5:7b'
+  }
+};
+
 export const DEFAULT_SETTINGS = {
+  preset: 'deepseek',
   provider: 'openai', // 'openai' | 'gemini'
   apiKey: '',
-  baseUrl: 'https://api.openai.com/v1',
-  model: 'gpt-4o-mini',
+  baseUrl: 'https://api.deepseek.com/v1',
+  model: 'deepseek-chat',
   language: 'zh', // 'zh' | 'en'
   githubToken: '',
   autoAnalyze: true,
   defaultMode: 'deep', // 'fast' | 'deep'
+  defaultRole: 'maintainer', // 'maintainer' | 'contributor'
   maxAgentSteps: 5,
   customRules: ''
 };
@@ -61,7 +108,9 @@ export async function invokeAgentStep({
   settings,
   signal
 }) {
-  if (!settings.apiKey || !settings.apiKey.trim()) {
+  const isLocalOllama =
+    settings.provider === 'openai' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(settings.baseUrl || '');
+  if (!isLocalOllama && (!settings.apiKey || !settings.apiKey.trim())) {
     throw new Error('NO_API_KEY');
   }
 
@@ -286,4 +335,21 @@ export function createConversationState(initialUserText) {
 export function appendUserPrompt(conversation, text) {
   conversation.openaiMessages.push({ role: 'user', content: text });
   conversation.geminiContents.push({ role: 'user', parts: [{ text }] });
+}
+
+export async function testLLMConnection(candidateSettings) {
+  const started = Date.now();
+  const conv = createConversationState('Reply with ONLY the word: OK');
+  const res = await invokeAgentStep({
+    systemPrompt: 'You are a connectivity check endpoint.',
+    conversation: conv,
+    tools: [],
+    allowTools: false,
+    expectJson: false,
+    settings: candidateSettings
+  });
+  return {
+    latencyMs: Date.now() - started,
+    reply: (res.text || 'OK').slice(0, 60)
+  };
 }

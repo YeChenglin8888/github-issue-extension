@@ -1,6 +1,6 @@
 // background.js
 
-import { getSettings } from './agent/llmClient.js';
+import { getSettings, testLLMConnection, DEFAULT_SETTINGS } from './agent/llmClient.js';
 import {
   runIssueTriageAgent,
   runSidePanelChatTurn,
@@ -16,7 +16,6 @@ import {
   clearAllTriageCache
 } from './utils/cache.js';
 
-// Configure toolbar action click to directly open the right-hand Side Panel
 async function configureSidePanel() {
   try {
     await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
@@ -40,8 +39,8 @@ chrome.commands.onCommand.addListener(async (command) => {
   }
 });
 
-function broadcastSessionUpdate(issueKey) {
-  chrome.runtime.sendMessage({ type: 'SESSION_UPDATED', issueKey }).catch(() => {});
+function broadcastSessionUpdate(issueKey, role) {
+  chrome.runtime.sendMessage({ type: 'SESSION_UPDATED', issueKey, role }).catch(() => {});
 }
 
 // Long-lived streaming Port for ReAct Agent trace & Side Panel chat
@@ -82,20 +81,22 @@ chrome.runtime.onConnect.addListener((port) => {
       const abortController = new AbortController();
       activeAbortController = abortController;
 
-      const { issuePayload, mode: requestedMode, forceRefresh = false } = msg;
+      const { issuePayload, mode: requestedMode, role: requestedRole, forceRefresh = false } = msg;
       const { owner, repo, number, title, fingerprint } = issuePayload;
 
       try {
         const settings = await getSettings();
         const mode = requestedMode || settings.defaultMode || 'deep';
+        const role = requestedRole || settings.defaultRole || 'maintainer';
 
         if (!forceRefresh) {
-          const cached = await getTriageSession(owner, repo, number, fingerprint);
+          const cached = await getTriageSession(owner, repo, number, fingerprint, role);
           if (cached?.report) {
             safePost({
               type: 'triage_complete',
               fromCache: true,
               session: cached,
+              role,
               hasGithubToken: Boolean(settings.githubToken?.trim())
             });
             return;
@@ -106,30 +107,39 @@ chrome.runtime.onConnect.addListener((port) => {
           issuePayload,
           settings,
           mode,
+          role,
           signal: abortController.signal,
           onEvent: (evt) => safePost({ type: 'agent_event', event: evt })
         });
 
-        const savedSession = await saveTriageSession(owner, repo, number, {
+        const savedSession = await saveTriageSession(
           owner,
           repo,
           number,
-          title,
-          fingerprint,
-          mode,
-          report,
-          trace,
-          analyzedAt: Date.now()
-        });
+          {
+            owner,
+            repo,
+            number,
+            title,
+            fingerprint,
+            mode,
+            role,
+            report,
+            trace,
+            analyzedAt: Date.now()
+          },
+          role
+        );
 
         safePost({
           type: 'triage_complete',
           fromCache: false,
           session: savedSession,
+          role,
           hasGithubToken: Boolean(settings.githubToken?.trim())
         });
 
-        broadcastSessionUpdate(`${owner}/${repo}#${number}`);
+        broadcastSessionUpdate(`${owner}/${repo}#${number}`, role);
       } catch (err) {
         safePost({
           type: 'triage_error',
@@ -148,27 +158,38 @@ chrome.runtime.onConnect.addListener((port) => {
       const abortController = new AbortController();
       activeAbortController = abortController;
 
-      const { issuePayload, userMessage } = msg;
+      const { issuePayload, userMessage, role: requestedRole } = msg;
       const { owner, repo, number } = issuePayload;
 
       try {
         const settings = await getSettings();
-        const existingSession = await getTriageSession(owner, repo, number);
+        const role = requestedRole || settings.defaultRole || 'maintainer';
+        const existingSession = await getTriageSession(owner, repo, number, null, role);
 
         const { answer, trace } = await runSidePanelChatTurn({
           issuePayload,
           existingSession,
           userMessage,
+          role,
           settings,
           signal: abortController.signal,
           onEvent: (evt) => safePost({ type: 'agent_event', event: evt })
         });
 
-        const updatedSession = await appendChatTurn(owner, repo, number, userMessage, answer, trace);
+        const updatedSession = await appendChatTurn(
+          owner,
+          repo,
+          number,
+          userMessage,
+          answer,
+          trace,
+          role
+        );
         safePost({
           type: 'chat_complete',
           answer,
           trace,
+          role,
           session: updatedSession
         });
       } catch (err) {
@@ -185,6 +206,11 @@ chrome.runtime.onConnect.addListener((port) => {
   });
 });
 
+function hasUsableAuth(s) {
+  const isLocal = s.provider === 'openai' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/i.test(s.baseUrl || '');
+  return isLocal || Boolean(s.apiKey?.trim());
+}
+
 // Standard request/response actions
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   (async () => {
@@ -195,25 +221,45 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           sendResponse({
             ok: true,
             settings: {
+              preset: s.preset || 'deepseek',
               autoAnalyze: s.autoAnalyze,
               defaultMode: s.defaultMode || 'deep',
+              defaultRole: s.defaultRole || 'maintainer',
               maxAgentSteps: s.maxAgentSteps || 5,
-              hasApiKey: Boolean(s.apiKey?.trim()),
+              hasApiKey: hasUsableAuth(s),
               hasGithubToken: Boolean(s.githubToken?.trim()),
               provider: s.provider,
+              baseUrl: s.baseUrl,
               model: s.model,
               language: s.language
             }
           });
           break;
         }
+        case 'saveQuickSetup': {
+          const incoming = request.payload || {};
+          const current = await chrome.storage.sync.get(DEFAULT_SETTINGS);
+          const merged = { ...DEFAULT_SETTINGS, ...current, ...incoming };
+          await chrome.storage.sync.set(merged);
+          sendResponse({ ok: true });
+          break;
+        }
+        case 'testConnection': {
+          const current = await getSettings();
+          const candidate = { ...current, ...(request.payload || {}) };
+          const result = await testLLMConnection(candidate);
+          sendResponse({ ok: true, ...result });
+          break;
+        }
         case 'getSession': {
-          const { owner, repo, number, fingerprint } = request.payload || {};
+          const { owner, repo, number, fingerprint, role } = request.payload || {};
           const s = await getSettings();
-          const session = await getTriageSession(owner, repo, number, fingerprint || null);
+          const targetRole = role || s.defaultRole || 'maintainer';
+          const session = await getTriageSession(owner, repo, number, fingerprint || null, targetRole);
           sendResponse({
             ok: true,
             session,
+            role: targetRole,
             hasGithubToken: Boolean(s.githubToken?.trim())
           });
           break;
@@ -234,9 +280,10 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         }
         case 'batchListTriage': {
           const s = await getSettings();
-          const { owner, repo, issues } = request.payload;
+          const { owner, repo, issues, role: reqRole } = request.payload;
+          const role = reqRole || s.defaultRole || 'maintainer';
           const nums = issues.map((i) => i.number);
-          const cachedMap = await getCachedListTriage(owner, repo, nums);
+          const cachedMap = await getCachedListTriage(owner, repo, nums, role);
           const uncached = issues.filter((i) => !cachedMap[i.number]);
 
           if (uncached.length > 0) {
@@ -244,14 +291,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               owner,
               repo,
               issues: uncached,
+              role,
               settings: s
             });
-            await saveCachedListTriage(owner, repo, freshItems);
+            await saveCachedListTriage(owner, repo, freshItems, role);
             for (const item of freshItems) {
               cachedMap[item.number] = item;
             }
           }
-          sendResponse({ ok: true, results: cachedMap });
+          sendResponse({ ok: true, results: cachedMap, role });
           break;
         }
         case 'openSidePanel': {

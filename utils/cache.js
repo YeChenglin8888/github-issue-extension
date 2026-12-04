@@ -4,12 +4,12 @@ const SESSION_PREFIX = 'triage_session:';
 const LIST_PREFIX = 'triage_list:';
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000; // 24 hours
 
-export function makeSessionKey(owner, repo, issueNumber) {
-  return `${SESSION_PREFIX}${owner}/${repo}#${issueNumber}`;
+export function makeSessionKey(owner, repo, issueNumber, role = 'maintainer') {
+  return `${SESSION_PREFIX}${owner}/${repo}#${issueNumber}:${role}`;
 }
 
-export async function getTriageSession(owner, repo, issueNumber, fingerprint = null) {
-  const key = makeSessionKey(owner, repo, issueNumber);
+export async function getTriageSession(owner, repo, issueNumber, fingerprint = null, role = 'maintainer') {
+  const key = makeSessionKey(owner, repo, issueNumber, role);
   const result = await chrome.storage.local.get(key);
   const entry = result[key];
   if (!entry) return null;
@@ -23,12 +23,13 @@ export async function getTriageSession(owner, repo, issueNumber, fingerprint = n
   return entry;
 }
 
-export async function saveTriageSession(owner, repo, issueNumber, sessionData) {
-  const key = makeSessionKey(owner, repo, issueNumber);
+export async function saveTriageSession(owner, repo, issueNumber, sessionData, role = 'maintainer') {
+  const key = makeSessionKey(owner, repo, issueNumber, role);
   const existing = (await chrome.storage.local.get(key))[key] || {};
   const merged = {
     ...existing,
     ...sessionData,
+    role,
     issueKey: `${owner}/${repo}#${issueNumber}`,
     timestamp: Date.now()
   };
@@ -36,9 +37,10 @@ export async function saveTriageSession(owner, repo, issueNumber, sessionData) {
   return merged;
 }
 
-export async function appendChatTurn(owner, repo, issueNumber, userMsg, assistantMsg, newTrace = []) {
-  const key = makeSessionKey(owner, repo, issueNumber);
+export async function appendChatTurn(owner, repo, issueNumber, userMsg, assistantMsg, newTrace = [], role = 'maintainer') {
+  const key = makeSessionKey(owner, repo, issueNumber, role);
   const existing = (await chrome.storage.local.get(key))[key] || {
+    role,
     issueKey: `${owner}/${repo}#${issueNumber}`,
     chatHistory: [],
     trace: []
@@ -57,12 +59,12 @@ export async function appendChatTurn(owner, repo, issueNumber, userMsg, assistan
   return updated;
 }
 
-export async function getCachedListTriage(owner, repo, issueNumbers) {
-  const keys = issueNumbers.map((n) => `${LIST_PREFIX}${owner}/${repo}#${n}`);
+export async function getCachedListTriage(owner, repo, issueNumbers, role = 'maintainer') {
+  const keys = issueNumbers.map((n) => `${LIST_PREFIX}${owner}/${repo}#${n}:${role}`);
   const stored = await chrome.storage.local.get(keys);
   const hitMap = {};
   for (const n of issueNumbers) {
-    const entry = stored[`${LIST_PREFIX}${owner}/${repo}#${n}`];
+    const entry = stored[`${LIST_PREFIX}${owner}/${repo}#${n}:${role}`];
     if (entry && Date.now() - entry.timestamp < DEFAULT_TTL_MS) {
       hitMap[n] = entry.badge;
     }
@@ -70,10 +72,10 @@ export async function getCachedListTriage(owner, repo, issueNumbers) {
   return hitMap;
 }
 
-export async function saveCachedListTriage(owner, repo, items) {
+export async function saveCachedListTriage(owner, repo, items, role = 'maintainer') {
   const toSet = {};
   for (const item of items) {
-    toSet[`${LIST_PREFIX}${owner}/${repo}#${item.number}`] = {
+    toSet[`${LIST_PREFIX}${owner}/${repo}#${item.number}:${role}`] = {
       timestamp: Date.now(),
       badge: item
     };

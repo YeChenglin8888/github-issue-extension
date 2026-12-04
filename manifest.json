@@ -21,6 +21,7 @@
     "https://api.openai.com/*",
     "https://api.deepseek.com/*",
     "https://dashscope.aliyuncs.com/*",
+    "https://api.siliconflow.cn/*",
     "https://openrouter.ai/*"
   ],
   "optional_host_permissions": [

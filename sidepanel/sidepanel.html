@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Issue Triage Workspace</title>
+  <title>Issue Agent Workspace</title>
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
 <body>
@@ -11,14 +11,34 @@
     <header class="topbar">
       <div class="topbar-title">
         <span id="statusDot" class="dot"></span>
-        <span class="brand">Triage Workspace</span>
-        <span id="repoBadge" class="badge">未选中 Issue</span>
+        <span class="brand">Workspace</span>
+        <span id="repoBadge" class="badge">未在 Issue 页</span>
       </div>
       <div class="topbar-actions">
-        <button id="triageBtn" class="ghost-btn" title="对该 Issue 运行深度分诊" disabled>深度分诊</button>
-        <button id="settingsBtn" class="ghost-btn" title="打开模型与规则设置">设置</button>
+        <div class="role-seg">
+          <button id="roleMaintBtn" class="active" title="以仓库维护者视角工作">维护者</button>
+          <button id="roleContribBtn" title="以开源贡献者视角评估与认领">贡献者</button>
+        </div>
+        <button id="triageBtn" class="ghost-btn" title="按当前视角运行深度调查" disabled>深度调查</button>
+        <button id="settingsBtn" class="ghost-btn" title="打开完整设置">设置</button>
       </div>
     </header>
+
+    <section id="quickSetupCard" class="quick-setup hidden">
+      <div class="setup-title">首次使用 · 30 秒极速配置</div>
+      <div class="setup-row">
+        <select id="quickPreset">
+          <option value="deepseek">DeepSeek (推荐)</option>
+          <option value="openai">OpenAI</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="qwen">通义千问</option>
+          <option value="siliconflow">硅基流动</option>
+          <option value="ollama">本地 Ollama (免Key)</option>
+        </select>
+        <input type="password" id="quickKey" placeholder="粘贴 API Key..." autocomplete="off" />
+      </div>
+      <button id="quickSaveBtn" class="primary-block-btn">保存并启用 Agent</button>
+    </section>
 
     <section id="contextCard" class="context-strip hidden">
       <div id="issueTitle" class="issue-title"></div>
@@ -27,25 +47,19 @@
 
     <main id="chatStream" class="stream">
       <div id="emptyState" class="empty-state">
-        <div class="empty-title">Maintainer Agent Copilot</div>
-        <p class="empty-desc">打开任意 GitHub Issue 详情页，即可在此与具备仓库源码、提交历史与重复单核验能力的 Agent 多轮协作。</p>
+        <div class="empty-title">Maintainer &amp; Contributor Agent</div>
+        <p class="empty-desc">打开任意 GitHub Issue 详情页，上方可自由切换「维护者分诊」或「贡献者认领指导」视角。</p>
       </div>
     </main>
 
-    <div id="promptChips" class="prompt-chips hidden">
-      <button class="chip" data-prompt="帮我排查这个问题相关的仓库源码文件与具体行号，判断根因。">定位关联源码</button>
-      <button class="chip" data-prompt="查一下相关文件最近的 Git Commit，判断这是否是近期改动引入的回归 Bug？">排查回归提交</button>
-      <button class="chip" data-prompt="检索并点进核验本仓库是否有同根因的历史重复 Issue 或关联 PR。">核验重复单据</button>
-      <button class="chip" data-prompt="为社区贡献者起草一份清晰的 Good First Issue 修复指引（含修改文件、思路与验证方法）。">生成修复指引</button>
-      <button class="chip" data-prompt="结合目前掌握的证据，帮我起草一段得体、专业的英文维护者回复。">起草英文回复</button>
-    </div>
+    <div id="promptChips" class="prompt-chips hidden"></div>
 
     <footer class="composer-wrap">
       <div class="composer">
         <textarea
           id="chatInput"
           rows="1"
-          placeholder="向 Agent 提问，如：查一下 src/http.ts 附近的异常处理..."
+          placeholder="向 Agent 提问..."
           disabled
         ></textarea>
         <div class="composer-bar">
