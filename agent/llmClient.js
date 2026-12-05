@@ -60,9 +60,32 @@ export const DEFAULT_SETTINGS = {
   customRules: ''
 };
 
+let localSeedChecked = false;
+
 export async function getSettings() {
   const data = await chrome.storage.sync.get(DEFAULT_SETTINGS);
-  return { ...DEFAULT_SETTINGS, ...data };
+  const merged = { ...DEFAULT_SETTINGS, ...data };
+
+  // Support zero-click pre-seeded localConfig.json written by scripts/install.mjs
+  if (!merged.apiKey && !localSeedChecked) {
+    localSeedChecked = true;
+    try {
+      const url = chrome.runtime.getURL('localConfig.json');
+      const res = await fetch(url);
+      if (res.ok) {
+        const seed = await res.json();
+        if (seed && typeof seed === 'object') {
+          const next = { ...merged, ...seed };
+          await chrome.storage.sync.set(next);
+          return next;
+        }
+      }
+    } catch {
+      // localConfig.json is optional; ignore when absent
+    }
+  }
+
+  return merged;
 }
 
 export function extractJsonObject(rawText) {

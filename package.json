@@ -5,11 +5,12 @@
   "type": "module",
   "private": true,
   "scripts": {
+    "start": "node scripts/install.mjs",
+    "install:browser": "node scripts/install.mjs",
+    "setup": "node scripts/install.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:json": "node scripts/verify.mjs --json",
-    "pack": "node scripts/pack.mjs",
-    "setup": "node scripts/setup.mjs",
-    "launch:chrome": "node scripts/setup.mjs --launch"
+    "pack": "node scripts/pack.mjs"
   },
   "engines": {
     "node": ">=18.0.0"

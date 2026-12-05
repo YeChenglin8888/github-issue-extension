@@ -5,6 +5,7 @@ Thumbs.db
 .vscode/
 node_modules/
 dist/
+localConfig.json
 .chrome-agent-profile/
 *.crx
 *.pem

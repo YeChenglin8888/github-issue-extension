@@ -1,6 +1,6 @@
 // options/options.js
 
-import { PROVIDER_PRESETS, DEFAULT_SETTINGS } from '../agent/llmClient.js';
+import { PROVIDER_PRESETS, DEFAULT_SETTINGS, getSettings } from '../agent/llmClient.js';
 
 document.addEventListener('DOMContentLoaded', async () => {
   const form = document.getElementById('optionsForm');
@@ -79,8 +79,22 @@ document.addEventListener('DOMContentLoaded', async () => {
     syncProviderVisibility();
   };
 
-  const saved = await chrome.storage.sync.get(DEFAULT_SETTINGS);
+  const saved = await getSettings();
   populateForm(saved);
+
+  const params = new URLSearchParams(window.location.search);
+  const welcomeBanner = document.getElementById('welcomeBanner');
+  if (params.get('installed') === '1' && welcomeBanner) {
+    welcomeBanner.style.display = 'block';
+    if (saved.apiKey || saved.preset === 'ollama') {
+      welcomeBanner.textContent =
+        '✓ 扩展已自动安装并完成模型预配置！直接切换到旁边的 GitHub Issue 标签页即可开箱体验。';
+    } else {
+      welcomeBanner.textContent =
+        '✓ 扩展已自动安装到当前浏览器！在下方粘贴你的 API Key（或切换为免 Key 的本地 Ollama）并点击保存，旁边的 GitHub Issue 标签页即可立即使用。';
+      setTimeout(() => apiKeyEl.focus(), 120);
+    }
+  }
 
   presetEl.addEventListener('change', () => applyPreset(presetEl.value));
   providerEl.addEventListener('change', () => {
