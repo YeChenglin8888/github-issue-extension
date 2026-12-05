@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "GitHub Issue Triage Agent",
+  "name": "Issue Triage Agent for GitHub",
   "version": "1.0.0",
-  "description": "Autonomous Maintainer Agent for GitHub Issues: ReAct tool-calling investigation, code localization, duplicate verification, and Side Panel Copilot.",
+  "description": "Triage GitHub issues with completeness checks, duplicate search, code links, and reply drafts for maintainers and contributors.",
   "permissions": [
     "storage",
     "tabs",

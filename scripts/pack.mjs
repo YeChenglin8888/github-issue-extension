@@ -20,8 +20,7 @@ const INCLUDE_ITEMS = [
   'sidepanel',
   'utils',
   'options',
-  'icons',
-  'README.md'
+  'icons'
 ];
 
 fs.rmSync(DIST_DIR, { recursive: true, force: true });
