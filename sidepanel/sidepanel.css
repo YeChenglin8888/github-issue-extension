@@ -282,6 +282,21 @@ html, body {
   font-size: 12.5px;
 }
 
+.quick-nav {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  text-align: left;
+}
+
+.demo-Row {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
 .msg-user {
   align-self: flex-end;
   max-width: 88%;

@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 // scripts/install.mjs
-// Autonomous Out-of-the-Box Browser Installer for Human Users & General AI Agents.
-// - NEVER assumes Chrome! Auto-discovers all installed Chromium browsers + OS default browser,
-//   and requires explicit user choice (`--browser <id|path>` or interactive TTY prompt) before launching.
-// - Copies extension out of temporary scratch/clone folders into permanent ~/.github-issue-triage-agent/extension
-// - Supports both CDP `Extensions.loadUnpacked` (Chrome 137-158+) AND `--load-extension` (Edge, Quark, Brave, etc.)
+// Honest, Out-of-the-Box Browser Extension Installer for Human Users & General AI Agents.
+// 1) Auto-discovers all installed Chromium browsers + OS default browser (Quark, Edge, Chrome, Brave, Doubao, etc.)
+// 2) NEVER picks a browser without asking the host user first!
+// 3) Copies extension permanently to ~/.github-issue-triage-agent/extension & copies path to OS clipboard
+// 4) Opens a minimalist interactive Extension Center (`插件中心`) onboarding guide directly inside the user's
+//    REAL daily browser window so adding to their permanent `插件中心列表` takes one `Ctrl+V` + Enter!
+//    (Also supports `--isolated-cdp` / `--headless-test` for automated CI/CDP testing.)
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline/promises';
 import { spawn, execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const SOURCE_ROOT = path.resolve(__dirname, '..');
@@ -160,7 +162,6 @@ export function detectInstalledBrowsers() {
     const meta = classifyBrowserByExe(exePath, fallbackName);
     if (!meta) return;
 
-    // Ensure unique ID if two installs share a base name (e.g. Chrome + Chrome Beta)
     let uniqueId = meta.id;
     const usedIds = new Set(Array.from(entries.values()).map((x) => x.id));
     if (usedIds.has(uniqueId)) {
@@ -193,7 +194,7 @@ export function detectInstalledBrowsers() {
     const pfx86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
     const local = process.env['LOCALAPPDATA'] || '';
 
-    const winKnownPaths = [
+    [
       path.join(pf, 'Google\\Chrome\\Application\\chrome.exe'),
       path.join(pfx86, 'Google\\Chrome\\Application\\chrome.exe'),
       path.join(local, 'Google\\Chrome\\Application\\chrome.exe'),
@@ -205,8 +206,7 @@ export function detectInstalledBrowsers() {
       path.join(local, 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'),
       path.join(local, 'Vivaldi\\Application\\vivaldi.exe'),
       path.join(local, 'CentBrowser\\Application\\chrome.exe')
-    ];
-    winKnownPaths.forEach((p) => addCandidate(p));
+    ].forEach((p) => addCandidate(p));
   } else if (process.platform === 'darwin') {
     [
       '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -228,7 +228,6 @@ export function detectInstalledBrowsers() {
     ].forEach((p) => addCandidate(p));
   }
 
-  // Sort OS default browser first
   return Array.from(entries.values()).sort((a, b) => Number(b.isOsDefault) - Number(a.isOsDefault));
 }
 
@@ -284,56 +283,148 @@ function copyToClipboard(text) {
   }
 }
 
-function writeLauncherScript(baseHomeDir, installedExtDir, chosenBrowser) {
-  try {
-    const installScript = path.join(installedExtDir, 'scripts', 'install.mjs');
-    const browserArg = chosenBrowser?.path ? `--browser "${chosenBrowser.path}"` : '';
-    if (process.platform === 'win32') {
-      const cmdPath = path.join(baseHomeDir, `Launch-Issue-Agent-${chosenBrowser?.id || 'browser'}.cmd`);
-      fs.writeFileSync(cmdPath, `@echo off\r\nnode "${installScript}" --in-place ${browserArg}\r\n`, 'utf8');
-      return cmdPath;
-    }
-    const shPath = path.join(
-      baseHomeDir,
-      process.platform === 'darwin'
-        ? `Launch-Issue-Agent-${chosenBrowser?.id || 'browser'}.command`
-        : `launch-issue-agent-${chosenBrowser?.id || 'browser'}.sh`
-    );
-    fs.writeFileSync(shPath, `#!/usr/bin/env bash\nnode "${installScript}" --in-place ${browserArg}\n`, {
-      mode: 0o755
-    });
-    return shPath;
-  } catch {
-    return null;
-  }
+function escapeHtml(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
-async function launchAndLoadViaCDP({ browser, profileDir, extDir, demoUrl, headless = false }) {
+function writeVisualInstallGuideHtml(baseHomeDir, extDir, browser) {
+  const guidePath = path.join(baseHomeDir, 'install-guide.html');
+  const extUrl = browser.extensionsUrl || 'chrome://extensions';
+
+  const html = `<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>将 GitHub Issue Agent 添加到 ${escapeHtml(browser.name)} 插件中心</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #fafafa; --card: #ffffff; --subtle: #f4f4f5; --border: #e4e4e7;
+      --text: #18181b; --muted: #71717a; --accent: #18181b; --accent-fg: #ffffff;
+      --green: #15803d; --green-bg: #f0fdf4;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #09090b; --card: #121215; --subtle: #1a1a1f; --border: #27272a;
+        --text: #f4f4f5; --muted: #a1a1aa; --accent: #f4f4f5; --accent-fg: #09090b;
+        --green: #4ade80; --green-bg: rgba(74, 222, 128, 0.12);
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; padding: 56px 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", "PingFang SC", sans-serif;
+      background: var(--bg); color: var(--text); line-height: 1.6;
+    }
+    .wrap { max-width: 640px; margin: 0 auto; }
+    .pill {
+      display: inline-block; padding: 3px 10px; border-radius: 999px;
+      font-size: 12px; font-weight: 600; background: var(--green-bg); color: var(--green);
+      margin-bottom: 12px;
+    }
+    h1 { margin: 0 0 8px; font-size: 23px; letter-spacing: -0.02em; }
+    .sub { margin: 0 0 24px; color: var(--muted); font-size: 14px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border);
+      border-radius: 12px; padding: 22px 24px; display: flex; flex-direction: column; gap: 18px;
+    }
+    .step { display: flex; flex-direction: column; gap: 8px; }
+    .step-title { font-weight: 600; font-size: 14.5px; }
+    .code-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      padding: 9px 12px; border-radius: 8px; background: var(--subtle); border: 1px solid var(--border);
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px;
+      word-break: break-all;
+    }
+    .btn {
+      flex-shrink: 0; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--accent); color: var(--accent-fg); font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .note { font-size: 12.5px; color: var(--muted); border-top: 1px solid var(--border); padding-top: 14px; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <span class="pill">✓ 扩展文件已就绪 · 永久路径已复制到剪贴板</span>
+    <h1>最后 1 步：添加到 ${escapeHtml(browser.name)} 插件中心</h1>
+    <p class="sub">受现代浏览器安全沙箱保护，未上架应用商店的扩展需在扩展管理页确认一次文件夹，完成后将永久常驻右上角插件中心，点开即用。</p>
+
+    <section class="card">
+      <div class="step">
+        <div class="step-title">1. 打开 ${escapeHtml(browser.name)} 的扩展管理页，并开启「开发者模式」</div>
+        <div class="code-row">
+          <span id="extUrlText">${escapeHtml(extUrl)}</span>
+          <button class="btn" id="copyUrlBtn">复制扩展页地址</button>
+        </div>
+        <span style="font-size: 12.5px; color: var(--muted);">提示：也可直接点击浏览器右上角「插件中心 / 扩展图标」→「管理扩展程序」，打开右上角或左下角的<strong>开发者模式</strong>开关。</span>
+      </div>
+
+      <div class="step">
+        <div class="step-title">2. 点击「加载已解压的扩展程序」，按 Ctrl+V 粘贴以下路径并回车</div>
+        <div class="code-row">
+          <span id="extPathText">${escapeHtml(extDir)}</span>
+          <button class="btn" id="copyPathBtn">复制插件文件夹路径</button>
+        </div>
+      </div>
+
+      <div class="note">
+        添加成功瞬间，浏览器会自动弹出插件欢迎配置页，并在右上角<strong>插件中心列表</strong>中永久显示 <strong>GitHub Issue Triage Agent</strong>（建议点击图钉固定到工具栏，随时点开即用）。
+      </div>
+    </section>
+  </main>
+  <script>
+    const bindCopy = (btnId, text, label) => {
+      const btn = document.getElementById(btnId);
+      btn.addEventListener('click', async () => {
+        await navigator.clipboard.writeText(text);
+        btn.textContent = '已复制 ✓';
+        setTimeout(() => (btn.textContent = label), 1600);
+      });
+    };
+    bindCopy('copyUrlBtn', ${JSON.stringify(extUrl)}, '复制扩展页地址');
+    bindCopy('copyPathBtn', ${JSON.stringify(extDir)}, '复制插件文件夹路径');
+  </script>
+</body>
+</html>`;
+
+  fs.writeFileSync(guidePath, html, 'utf8');
+  return guidePath;
+}
+
+function openGuideInRealBrowser(browser, guideHtmlPath) {
+  const fileUrl = pathToFileURL(guideHtmlPath).href;
+  const child = spawn(browser.path, [fileUrl], {
+    detached: true,
+    stdio: 'ignore'
+  });
+  child.unref();
+  return child.pid;
+}
+
+async function runHeadlessCdpTest({ browser, profileDir, extDir }) {
   fs.mkdirSync(profileDir, { recursive: true });
   const portFile = path.join(profileDir, 'DevToolsActivePort');
   try {
     fs.unlinkSync(portFile);
-  } catch {
-    // Ignore if absent
-  }
+  } catch {}
 
-  const browserArgs = [
-    `--user-data-dir=${profileDir}`,
-    '--remote-debugging-port=0',
-    '--enable-unsafe-extension-debugging',
-    '--no-first-run',
-    '--no-default-browser-check',
-    // Keep --load-extension alongside CDP so Edge / Quark / Brave / Chromium AND Chrome 137-158+ all work!
-    `--load-extension=${extDir}`,
-    ...(headless ? ['--headless=new'] : []),
-    demoUrl
-  ];
-
-  const child = spawn(browser.path, browserArgs, {
-    detached: !headless,
-    stdio: 'ignore'
-  });
-  if (!headless) child.unref();
+  const child = spawn(
+    browser.path,
+    [
+      `--user-data-dir=${profileDir}`,
+      '--remote-debugging-port=0',
+      '--enable-unsafe-extension-debugging',
+      '--headless=new',
+      '--no-first-run',
+      'about:blank'
+    ],
+    { stdio: 'ignore' }
+  );
 
   let portLines = null;
   for (let i = 0; i < 40; i++) {
@@ -347,88 +438,26 @@ async function launchAndLoadViaCDP({ browser, profileDir, extDir, demoUrl, headl
     await new Promise((r) => setTimeout(r, 200));
   }
 
-  if (!portLines || typeof globalThis.WebSocket === 'undefined') {
-    return {
-      launched: true,
-      browserId: browser.id,
-      browserName: browser.name,
-      pid: child.pid,
-      method: 'load_extension_flag',
-      extensionId: null
-    };
+  if (!portLines) {
+    child.kill();
+    throw new Error('Headless CDP DevToolsActivePort timeout');
   }
 
-  const wsUrl = `ws://127.0.0.1:${portLines[0]}${portLines[1]}`;
-  const ws = new WebSocket(wsUrl);
+  const ws = new WebSocket(`ws://127.0.0.1:${portLines[0]}${portLines[1]}`);
+  await new Promise((res, rej) => {
+    ws.onopen = res;
+    ws.onerror = rej;
+  });
 
-  try {
-    await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), 5000);
-      ws.onopen = () => {
-        clearTimeout(timer);
-        resolve();
-      };
-      ws.onerror = (err) => {
-        clearTimeout(timer);
-        reject(err);
-      };
-    });
+  ws.send(JSON.stringify({ id: 1, method: 'Extensions.loadUnpacked', params: { path: extDir } }));
+  const reply = await new Promise((res) => {
+    ws.onmessage = (e) => res(JSON.parse(e.data));
+  });
+  ws.send(JSON.stringify({ id: 2, method: 'Browser.close', params: {} }));
+  ws.close();
+  child.kill();
 
-    const sendCdp = (id, method, params = {}) =>
-      new Promise((resolve) => {
-        const timer = setTimeout(() => resolve({ error: { message: 'CDP command timeout' } }), 6000);
-        const handler = (evt) => {
-          try {
-            const data = JSON.parse(evt.data);
-            if (data.id === id) {
-              clearTimeout(timer);
-              ws.removeEventListener('message', handler);
-              resolve(data);
-            }
-          } catch {
-            // Ignore
-          }
-        };
-        ws.addEventListener('message', handler);
-        ws.send(JSON.stringify({ id, method, params }));
-      });
-
-    const loadRes = await sendCdp(1, 'Extensions.loadUnpacked', { path: extDir });
-    const extensionId = loadRes?.result?.id || null;
-
-    if (extensionId && !headless) {
-      const welcomeUrl = `chrome-extension://${extensionId}/options/options.html?installed=1`;
-      await sendCdp(2, 'Target.createTarget', { url: welcomeUrl });
-    }
-
-    if (headless) {
-      await sendCdp(99, 'Browser.close', {});
-      child.kill();
-    }
-
-    ws.close();
-    return {
-      launched: true,
-      browserId: browser.id,
-      browserName: browser.name,
-      pid: child.pid,
-      method: extensionId ? 'cdp_Extensions.loadUnpacked' : 'load_extension_flag',
-      extensionId
-    };
-  } catch {
-    try {
-      ws.close();
-    } catch {}
-    if (headless) child.kill();
-    return {
-      launched: true,
-      browserId: browser.id,
-      browserName: browser.name,
-      pid: child.pid,
-      method: 'load_extension_flag',
-      extensionId: null
-    };
-  }
+  return reply?.result?.id || null;
 }
 
 async function promptBrowserInteractively(detectedBrowsers) {
@@ -466,14 +495,12 @@ async function main() {
   const inPlace = args.includes('--in-place');
 
   const browserArg = getArgValue(args, '--browser') || process.env.TRIAGE_BROWSER;
-  const demoUrl = getArgValue(args, '--url') || 'https://github.com/facebook/react/issues/1';
   const customDest = getArgValue(args, '--dest');
 
-  // 1. Copy extension to permanent directory (~/.github-issue-triage-agent/extension)
+  // 1. Copy extension permanently to ~/.github-issue-triage-agent/extension
   const defaultBaseHome = path.join(os.homedir(), '.github-issue-triage-agent');
   let baseHomeDir = customDest ? path.resolve(customDest) : defaultBaseHome;
   let targetExtDir = inPlace ? SOURCE_ROOT : path.join(baseHomeDir, 'extension');
-  let sandboxRestrictedHomeWrite = false;
 
   if (!inPlace && path.resolve(SOURCE_ROOT) !== path.resolve(targetExtDir)) {
     try {
@@ -485,9 +512,9 @@ async function main() {
         }
       }
     } catch {
-      sandboxRestrictedHomeWrite = true;
       targetExtDir = SOURCE_ROOT;
       baseHomeDir = path.join(SOURCE_ROOT, '.chrome-agent-profile');
+      fs.mkdirSync(baseHomeDir, { recursive: true });
     }
   }
 
@@ -521,38 +548,44 @@ async function main() {
     configPreSeeded = Boolean(apiKeyArg || pKey === 'ollama');
   }
 
-  // 4. Copy permanent path to clipboard & discover installed browsers
-  const clipboardCopied = copyToClipboard(targetExtDir);
   const detectedBrowsers = detectInstalledBrowsers();
   const osDefault = detectedBrowsers.find((b) => b.isOsDefault) || null;
 
-  // 5. GUARDRAIL: Never pick a browser without asking the host user (except CI --headless-test)!
-  let chosenBrowser = null;
+  // CI Headless CDP verification mode
   if (headlessTest) {
-    chosenBrowser =
-      resolveChosenBrowser(browserArg, detectedBrowsers) ||
-      detectedBrowsers.find((b) => b.id === 'chrome' || b.id === 'edge') ||
-      detectedBrowsers[0] ||
-      null;
-  } else if (browserArg) {
+    const testBrowser =
+      detectedBrowsers.find((b) => b.id === 'chrome' || b.id === 'edge') || detectedBrowsers[0];
+    const profileDir = fs.mkdtempSync(path.join(os.tmpdir(), 'triage-cdp-test-'));
+    const extId = await runHeadlessCdpTest({ browser: testBrowser, profileDir, extDir: targetExtDir });
+    console.log(JSON.stringify({ ok: Boolean(extId), headlessVerifiedExtensionId: extId }, null, 2));
+    process.exit(extId ? 0 : 1);
+  }
+
+  // 4. GUARDRAIL: Require explicit host user browser choice!
+  let chosenBrowser = null;
+  if (browserArg) {
     chosenBrowser = resolveChosenBrowser(browserArg, detectedBrowsers);
     if (!chosenBrowser) {
-      const errOut = {
-        ok: false,
-        status: 'BROWSER_NOT_FOUND',
-        requestedBrowser: browserArg,
-        detectedBrowsers,
-        message: `未找到指定的浏览器 "${browserArg}"，请从 detectedBrowsers 中选择 id 或传入有效的浏览器 .exe 路径。`
-      };
-      console.log(JSON.stringify(errOut, null, 2));
+      console.log(
+        JSON.stringify(
+          {
+            ok: false,
+            status: 'BROWSER_NOT_FOUND',
+            requestedBrowser: browserArg,
+            detectedBrowsers
+          },
+          null,
+          2
+        )
+      );
       process.exit(1);
     }
   } else if (!detectOnly && !noLaunch && !jsonMode && process.stdin.isTTY && detectedBrowsers.length > 0) {
     chosenBrowser = await promptBrowserInteractively(detectedBrowsers);
   }
 
-  // If no browser was explicitly chosen yet (e.g. AI Agent ran `node scripts/install.mjs --json`),
-  // STOP and instruct the Agent to ask the host user which browser they want!
+  const clipboardCopied = copyToClipboard(targetExtDir);
+
   if (detectOnly || (!noLaunch && !chosenBrowser)) {
     const promptPayload = {
       ok: true,
@@ -562,75 +595,55 @@ async function main() {
       osDefaultBrowser: osDefault ? { id: osDefault.id, name: osDefault.name, path: osDefault.path } : null,
       detectedBrowsers,
       agentMandatoryInstruction:
-        'STOP AND ASK THE HOST USER WHICH BROWSER TO INSTALL INTO! NEVER assume Google Chrome on your own. Present the `detectedBrowsers` list above (clearly marking which one is their OS default browser, and allowing a custom browser executable path). Once the user replies with their preferred browser, re-run: `node scripts/install.mjs --browser <chosen_id_or_exe_path> --json`.'
+        'STOP AND ASK THE HOST USER WHICH BROWSER TO INSTALL INTO! NEVER assume Google Chrome on your own. Present the `detectedBrowsers` list above (marking their OS default browser). Once the user replies, run: `node scripts/install.mjs --browser <chosen_id_or_exe_path> --json`.'
     };
 
-    if (jsonMode) {
-      console.log(JSON.stringify(promptPayload, null, 2));
-    } else {
-      console.log('\n=== 已完成扩展持久化准备，等待选择目标浏览器 ===');
-      console.log(`永久扩展目录: ${targetExtDir}${clipboardCopied ? ' (已复制到剪贴板)' : ''}`);
+    if (jsonMode) console.log(JSON.stringify(promptPayload, null, 2));
+    else {
+      console.log('\n=== 已完成永久目录准备，请选择目标浏览器 ===');
       detectedBrowsers.forEach((b) => {
         console.log(`  • ${b.id}: ${b.name}${b.isOsDefault ? ' [系统默认]' : ''} (${b.path})`);
       });
-      console.log('\n请指定目标浏览器安装，例如：node scripts/install.mjs --browser <id>');
     }
     return;
   }
 
-  // 6. Launch the user's explicitly chosen browser!
-  const profileDir = path.join(baseHomeDir, 'profiles', chosenBrowser?.id || 'default');
-  const launcherPath = chosenBrowser ? writeLauncherScript(baseHomeDir, targetExtDir, chosenBrowser) : null;
-
-  let browserResult = {
-    launched: false,
-    reason: noLaunch ? 'skipped_by_flag' : 'no_browser_selected'
-  };
-
+  // 5. Open visual Extension Center (`插件中心`) 1-paste guide inside the user's REAL daily browser!
+  let guidePath = null;
+  let browserPid = null;
   if (!noLaunch && chosenBrowser) {
+    guidePath = writeVisualInstallGuideHtml(baseHomeDir, targetExtDir, chosenBrowser);
     try {
-      browserResult = await launchAndLoadViaCDP({
-        browser: chosenBrowser,
-        profileDir,
-        extDir: targetExtDir,
-        demoUrl,
-        headless: headlessTest
-      });
-    } catch (err) {
-      browserResult = {
-        launched: false,
-        browserId: chosenBrowser.id,
-        browserName: chosenBrowser.name,
-        error: err?.message || 'Browser launch blocked by sandbox'
-      };
+      browserPid = openGuideInRealBrowser(chosenBrowser, guidePath);
+    } catch {
+      browserPid = null;
     }
   }
 
-  const extManageUrl = chosenBrowser?.extensionsUrl || 'chrome://extensions';
-
   const output = {
     ok: true,
-    status: browserResult.launched ? 'INSTALLED_AND_LAUNCHED' : 'PREPARED_ONLY',
+    status: 'READY_FOR_ONE_PASTE_IN_EXTENSION_CENTER',
     chosenBrowser: chosenBrowser
-      ? { id: chosenBrowser.id, name: chosenBrowser.name, path: chosenBrowser.path, extensionsUrl: extManageUrl }
+      ? {
+          id: chosenBrowser.id,
+          name: chosenBrowser.name,
+          path: chosenBrowser.path,
+          extensionsUrl: chosenBrowser.extensionsUrl
+        }
       : null,
     permanentExtensionPath: targetExtDir,
-    persistentProfilePath: profileDir,
-    launcherScript: launcherPath,
     clipboardCopied,
     configPreSeeded,
-    sandboxRestrictedHomeWrite,
-    browserInstall: browserResult,
+    visualGuideOpenedInRealBrowser: Boolean(browserPid),
+    visualGuideHtmlPath: guidePath,
     agentActionGuide: {
-      summary: browserResult.launched
-        ? `Extension is ALREADY installed and opened in the user's chosen browser (${chosenBrowser.name})!`
-        : 'Browser window could not be spawned (likely due to terminal sandbox). Request unsandboxed execution with user approval!',
+      importantHonestyRule:
+        'NEVER falsely claim the extension is already inside the user\'s Extension Center (`插件中心`) before they complete the 1-paste folder confirmation! Modern Chromium browsers (Quark, Chrome, Edge) block external scripts from silently injecting unpublished extensions into the user\'s main profile `插件中心` for anti-malware security.',
       nextStepsForAgent: [
-        `Confirm that ${chosenBrowser?.name || 'the chosen browser'} has ALREADY opened with the extension active (permanent path: ${targetExtDir}).`,
-        !configPreSeeded
-          ? `Offer zero-click API key injection via \`node scripts/install.mjs --browser "${chosenBrowser?.id || ''}" --preset deepseek --api-key <KEY> --no-launch\` OR let them paste it in the already-opened Welcome tab.`
-          : 'API Key / Ollama is already pre-seeded — zero setup clicks needed!',
-        `BROWSER AGENT / \`/browser\` GUIDANCE: Remind the user they can invoke \`/browser\` (or enable Browser Agent / DevTools MCP mode) if they want you to collaborate directly on live GitHub Issues in the browser. If they also want to sync the extension into their existing daily ${chosenBrowser?.name || 'browser'} main profile, tell them the permanent path is ALREADY in their clipboard — open \`${extManageUrl}\` -> click "Load unpacked" -> press \`Ctrl+V\`!`
+        `Tell the user honestly and concisely: Extension files are permanently installed at \`${targetExtDir}\` (already copied to their clipboard!), and the visual onboarding guide has just been opened right inside their real **${chosenBrowser?.name || 'browser'}** window.`,
+        `Give the exact 5-second finish step to add it permanently into **${chosenBrowser?.name || 'browser'} 插件中心列表**: Open \`${chosenBrowser?.extensionsUrl || 'chrome://extensions'}\` (or click top-right 插件中心 -> 管理扩展), toggle on **开发者模式**, click **加载已解压的扩展程序**, and press **Ctrl+V + Enter**!`,
+        'Let them know that the instant they press Enter, the extension permanently appears in their 插件中心列表 (click-and-use on any page, with built-in sample issues & URL jump!) and automatically opens its Ready Welcome tab.',
+        'Remind them they can also send their LLM API Key right in chat for zero-click pre-configuration (`--api-key`), or use `/browser` when they want you to collaborate interactively on GitHub web pages.'
       ]
     }
   };
@@ -638,15 +651,9 @@ async function main() {
   if (jsonMode) {
     console.log(JSON.stringify(output, null, 2));
   } else {
-    console.log(`\n=== GitHub Issue Triage Agent — Installed into ${chosenBrowser?.name || 'Local Directory'} ===`);
-    console.log(`✓ Permanent Path     : ${targetExtDir}${clipboardCopied ? ' (Copied to Clipboard!)' : ''}`);
-    if (launcherPath) console.log(`✓ 1-Click Launcher   : ${launcherPath}`);
-    if (browserResult.launched) {
-      console.log(
-        `✓ Browser Active     : ${chosenBrowser.name}${browserResult.extensionId ? ` (ID: ${browserResult.extensionId})` : ''}`
-      );
-      console.log('  → Opened Welcome Config Tab + Live GitHub Issue Demo Tab!');
-    }
+    console.log(`\n=== 已在 ${chosenBrowser?.name || '目标浏览器'} 主窗口打开插件中心入驻向导 ===`);
+    console.log(`✓ 永久插件路径 (已在剪贴板): ${targetExtDir}`);
+    console.log(`→ 在 ${chosenBrowser?.extensionsUrl || 'chrome://extensions'} 开启「开发者模式」→ 点击「加载已解压的扩展程序」→ 按 Ctrl+V 回车，即可永久加入插件中心列表，点开即用！`);
   }
 }
 

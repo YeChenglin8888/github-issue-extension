@@ -84,14 +84,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
   const params = new URLSearchParams(window.location.search);
   const welcomeBanner = document.getElementById('welcomeBanner');
-  if (params.get('installed') === '1' && welcomeBanner) {
+  const welcomeText = document.getElementById('welcomeText');
+  if (params.get('installed') === '1' && welcomeBanner && welcomeText) {
     welcomeBanner.style.display = 'block';
     if (saved.apiKey || saved.preset === 'ollama') {
-      welcomeBanner.textContent =
-        '✓ 扩展已自动安装并完成模型预配置！直接切换到旁边的 GitHub Issue 标签页即可开箱体验。';
+      welcomeText.textContent =
+        '✓ 已成功添加至浏览器插件中心并完成模型预配置！点击右上角插件中心即可固定图标，或点击下方按钮直接体验。';
     } else {
-      welcomeBanner.textContent =
-        '✓ 扩展已自动安装到当前浏览器！在下方粘贴你的 API Key（或切换为免 Key 的本地 Ollama）并点击保存，旁边的 GitHub Issue 标签页即可立即使用。';
+      welcomeText.textContent =
+        '✓ 已成功添加至浏览器插件中心！在下方粘贴你的 API Key（或选择免 Key 的本地 Ollama）保存后，点击下方按钮即可开箱体验。';
       setTimeout(() => apiKeyEl.focus(), 120);
     }
   }

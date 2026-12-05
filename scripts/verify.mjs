@@ -74,7 +74,10 @@ async function main() {
   globalThis.chrome = {
     storage: { local: { get: async () => ({}), set: async () => {} }, sync: { get: async (d) => d, set: async () => {} } },
     sidePanel: { setPanelBehavior: async () => {} },
+    action: { onClicked: { addListener: () => {} } },
+    tabs: { create: async () => ({}) },
     runtime: {
+      getURL: (p) => `chrome-extension://test/${p}`,
       onInstalled: { addListener: () => {} },
       onConnect: { addListener: () => {} },
       onMessage: { addListener: () => {} }

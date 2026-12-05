@@ -12,7 +12,7 @@
       <div class="topbar-title">
         <span id="statusDot" class="dot"></span>
         <span class="brand">Workspace</span>
-        <span id="repoBadge" class="badge">未在 Issue 页</span>
+        <span id="repoBadge" class="badge">点开即用</span>
       </div>
       <div class="topbar-actions">
         <div class="role-seg">
@@ -47,8 +47,19 @@
 
     <main id="chatStream" class="stream">
       <div id="emptyState" class="empty-state">
-        <div class="empty-title">Maintainer &amp; Contributor Agent</div>
-        <p class="empty-desc">打开任意 GitHub Issue 详情页，上方可自由切换「维护者分诊」或「贡献者认领指导」视角。</p>
+        <div class="empty-title">GitHub Issue Triage Agent</div>
+        <p class="empty-desc">输入任意 GitHub Issue 链接或简写（如 <code>vitejs/vite#100</code>）立即跳转分析，或点击下方示例直接体验：</p>
+        <div id="quickNavBox" class="quick-nav">
+          <div class="setup-row">
+            <input type="text" id="issueJumpInput" placeholder="https://github.com/owner/repo/issues/123" />
+            <button id="issueJumpBtn" class="ghost-btn">跳转分析</button>
+          </div>
+          <div class="demo-Row">
+            <button class="chip demo-chip" data-url="https://github.com/facebook/react/issues/1">示例: React #1</button>
+            <button class="chip demo-chip" data-url="https://github.com/vitejs/vite/issues/100">示例: Vite #100</button>
+            <button class="chip demo-chip" data-url="https://github.com/microsoft/vscode/issues/100">示例: VSCode #100</button>
+          </div>
+        </div>
       </div>
     </main>
 
@@ -59,7 +70,7 @@
         <textarea
           id="chatInput"
           rows="1"
-          placeholder="向 Agent 提问..."
+          placeholder="打开或跳转至任意 GitHub Issue 后即可在此多轮提问..."
           disabled
         ></textarea>
         <div class="composer-bar">

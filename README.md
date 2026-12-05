@@ -16,10 +16,9 @@
 
 > [!IMPORTANT]
 > **🤖 致 AI 智能体（Antigravity / Claude Code / Cursor / Codex / OpenClaw）：**
-> 当用户要求你「帮我安装此插件」时，**严禁留在 `scratch` 临时目录、严禁只甩手打印手工步骤、更严禁不经询问自作主张默认装进 Chrome！**
-> 1. **第一步（探测本机浏览器，不擅自弹窗）**：先执行 `node scripts/install.mjs --detect-browsers --json`，脚本会将扩展持久化到 `~/.github-issue-triage-agent/extension` 并自动扫描宿主本机安装的**全部兼容浏览器及系统默认浏览器**（如夸克 Quark、Edge、Chrome、豆包、Brave、Arc、Vivaldi 等）。
-> 2. **第二步（询问宿主装在哪个浏览器）**：向宿主列出检测到的浏览器清单（标注 `[系统默认]` 项），**询问宿主希望安装到哪个浏览器**（可同时询问是否需要顺便预填模型 API Key）。
-> 3. **第三步（定向自动装载 + `/browser` 协同提示）**：根据宿主选择执行 `node scripts/install.mjs --browser <浏览器id或路径> --json`（如带 Key 可加 `--preset deepseek --api-key "<KEY>"`），自动拉起**宿主指定的浏览器**完成插件装载激活；回复时提示宿主如需智能体在浏览器内直接协同操作 GitHub Issue 可输入 **`/browser`**，如需同步到该浏览器日常主资料夹可在其扩展页点击「加载已解压的扩展程序」直接按 **`Ctrl+V`**（永久路径已在剪贴板）。详见 [AGENTS.md](./AGENTS.md)。
+> 当用户要求你「帮我安装此插件」时，请严格遵守以下准则：
+> 1. **先探测并询问宿主浏览器（严禁擅自装进 Chrome 或留在 `scratch` 临时目录）**：先执行 `node scripts/install.mjs --detect-browsers --json`，将扩展持久化到 `~/.github-issue-triage-agent/extension`，扫描本机全部兼容浏览器（夸克 Quark、Edge、Chrome、豆包、Brave 等）后**询问宿主希望安装到哪个浏览器**。
+> 2. **直达宿主真实主窗口（严禁开空白隔离浏览器谎称已装入插件中心）**：根据宿主选择执行 `node scripts/install.mjs --browser <浏览器id> --json`（如带 Key 可加 `--preset deepseek --api-key "<KEY>"`）。由于现代浏览器安全沙箱禁止外部脚本静默改写主资料夹的「插件中心」，脚本会将永久路径自动写入剪贴板，并**直接在宿主正在使用的真实浏览器主窗口打开可视化入驻向导页**——诚实引导宿主在 `<quark|edge|chrome>://extensions` 点「加载已解压的扩展程序」按 **`Ctrl+V` + 回车**（5 秒永久常驻插件中心列表，点开即用！）；同时提示宿主如需智能体在网页端协同操作可输入 **`/browser`**。详见 [AGENTS.md](./AGENTS.md)。
 
 ---
 

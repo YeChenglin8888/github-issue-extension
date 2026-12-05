@@ -18,7 +18,9 @@ import {
 
 async function configureSidePanel() {
   try {
-    await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+    if (chrome.sidePanel?.setPanelBehavior) {
+      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+    }
   } catch (err) {
     console.warn('setPanelBehavior warning:', err);
   }
@@ -26,8 +28,28 @@ async function configureSidePanel() {
 
 configureSidePanel();
 
-chrome.runtime.onInstalled.addListener(() => {
-  configureSidePanel();
+// Fallback for customized Chromium browsers (e.g. Quark) if sidePanel click behavior is unsupported
+if (chrome.action?.onClicked) {
+  chrome.action.onClicked.addListener(async (tab) => {
+    try {
+      if (chrome.sidePanel?.open && tab?.windowId) {
+        await chrome.sidePanel.open({ windowId: tab.windowId });
+        return;
+      }
+    } catch {
+      // Fall through to standalone workspace tab
+    }
+    await chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/sidepanel.html') });
+  });
+}
+
+chrome.runtime.onInstalled.addListener(async (details) => {
+  await configureSidePanel();
+  if (details.reason === 'install') {
+    await chrome.tabs.create({
+      url: chrome.runtime.getURL('options/options.html?installed=1')
+    });
+  }
 });
 
 chrome.commands.onCommand.addListener(async (command) => {

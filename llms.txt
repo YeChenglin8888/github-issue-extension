@@ -2,14 +2,14 @@
 
 > Zero-build Chrome/Chromium Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues (Dual-Persona: **Repository Maintainer** & **Open-Source Contributor**).
 
-## Mandatory 2-Step Install Protocol for AI Agents (NEVER Assume Chrome!)
-1. First run `node scripts/install.mjs --detect-browsers --json` to prepare permanent files (`~/.github-issue-triage-agent/extension`) and detect all browsers installed on the host + the user's OS default browser (Edge, Quark/夸克, Brave, Arc, Vivaldi, Chrome, etc.).
-2. **ASK the host user which detected browser they want to install into** (never pick Chrome without asking unless the user explicitly requested Chrome!).
-3. Once chosen, run `node scripts/install.mjs --browser <chosen_id_or_path> --json` to launch their chosen browser with the extension mounted via CDP `Extensions.loadUnpacked` + `--load-extension`, and remind the user about `/browser` for live browser collaboration.
+## Mandatory Install Protocol for AI Agents
+1. Run `node scripts/install.mjs --detect-browsers --json` to copy files permanently to `~/.github-issue-triage-agent/extension` and detect all Chromium browsers installed on the host + OS default browser (Quark/夸克, Edge, Chrome, Brave, Doubao, etc.).
+2. **ASK the host user which detected browser they want to install into** (never pick Chrome without asking!).
+3. Run `node scripts/install.mjs --browser <chosen_id_or_path> --json` to copy the permanent path to clipboard and open the visual Extension Center (`插件中心`) onboarding guide right inside their **real running browser window** (never fake-claim silent injection into `插件中心`; guide their 1-paste `Ctrl+V` in `<browser>://extensions` -> `Load unpacked`, and mention `/browser` for interactive web collaboration).
 
 ## Key Entrypoints
-- [AGENTS.md](./AGENTS.md): Full 2-step browser choice & autonomous installation protocol, `--api-key` pre-seeding, `/browser` guidance, and module map.
-- [scripts/install.mjs](./scripts/install.mjs): Multi-browser detector, interactive/agent choice guardrail, and CDP installer.
+- [AGENTS.md](./AGENTS.md): Honest Extension Center onboarding protocol, browser discovery, `--api-key` pre-seeding, and module map.
+- [scripts/install.mjs](./scripts/install.mjs): Multi-browser detector & visual Extension Center onboarding launcher.
 - [scripts/verify.mjs](./scripts/verify.mjs): Deterministic syntax, Manifest V3, and ESM module graph verifier (`--json`).
 - [README.md](./README.md): Simplified Chinese documentation.
 - [README_EN.md](./README_EN.md): English documentation.

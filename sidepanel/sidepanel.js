@@ -34,6 +34,9 @@ const issueTitleEl = document.getElementById('issueTitle');
 const verdictRow = document.getElementById('verdictRow');
 const chatStream = document.getElementById('chatStream');
 const emptyState = document.getElementById('emptyState');
+const quickNavBox = document.getElementById('quickNavBox');
+const issueJumpInput = document.getElementById('issueJumpInput');
+const issueJumpBtn = document.getElementById('issueJumpBtn');
 const promptChips = document.getElementById('promptChips');
 const chatInput = document.getElementById('chatInput');
 const sendBtn = document.getElementById('sendBtn');
@@ -313,17 +316,23 @@ async function syncWithActiveTab(initRoleFromSettings = false) {
 
   if (!match) {
     currentIssuePayload = null;
-    repoBadge.textContent = '未在 Issue 页';
+    repoBadge.textContent = '点开即用';
     contextCard.classList.add('hidden');
     promptChips.classList.add('hidden');
     chatInput.disabled = true;
     triageBtn.disabled = true;
     setBusyState(false);
 
+    emptyState.querySelector('.empty-title').textContent = 'GitHub Issue Triage Agent';
+    emptyState.querySelector('.empty-desc').textContent =
+      '输入任意 GitHub Issue 链接或 owner/repo#id 立即跳转分析，或点击下方示例体验：';
+    quickNavBox?.classList.remove('hidden');
     chatStream.replaceChildren(emptyState);
     emptyState.classList.remove('hidden');
     return;
   }
+
+  quickNavBox?.classList.add('hidden');
 
   const [, owner, repo, numStr] = match;
   const number = Number(numStr);
@@ -531,6 +540,47 @@ quickSaveBtn.addEventListener('click', () => {
 
 settingsBtn.addEventListener('click', () => chrome.runtime.openOptionsPage());
 triageBtn.addEventListener('click', triggerFullTriageFromSidePanel);
+
+function parseTargetIssueUrl(input) {
+  const raw = (input || '').trim();
+  if (!raw) return null;
+  if (/^https:\/\/github\.com\/[^/]+\/[^/]+\/issues\/\d+/i.test(raw)) return raw;
+  const shorthand = raw.match(/^([^/\s]+)\/([^#\s/]+)(?:#|\/issues\/)(\d+)$/);
+  if (shorthand) {
+    return `https://github.com/${shorthand[1]}/${shorthand[2]}/issues/${shorthand[3]}`;
+  }
+  return null;
+}
+
+async function navigateToIssueUrl(url) {
+  if (!url) return;
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  if (tab?.id && tab.url && !tab.url.startsWith('chrome-extension://')) {
+    await chrome.tabs.update(tab.id, { url });
+  } else {
+    await chrome.tabs.create({ url });
+  }
+}
+
+issueJumpBtn?.addEventListener('click', () => {
+  const target = parseTargetIssueUrl(issueJumpInput?.value);
+  if (target) navigateToIssueUrl(target);
+  else issueJumpInput?.focus();
+});
+
+issueJumpInput?.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    const target = parseTargetIssueUrl(issueJumpInput.value);
+    if (target) navigateToIssueUrl(target);
+  }
+});
+
+emptyState?.addEventListener('click', (e) => {
+  const demo = e.target.closest('.demo-chip');
+  if (demo?.dataset.url) {
+    navigateToIssueUrl(demo.dataset.url);
+  }
+});
 
 promptChips.addEventListener('click', (e) => {
   const chip = e.target.closest('.chip');
