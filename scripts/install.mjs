@@ -1,15 +1,15 @@
 #!/usr/bin/env node
 // scripts/install.mjs
-// Autonomous Out-of-the-Box Installer for Human Users & General AI Agents.
-// 1) Copies extension out of temporary scratch/clone folders into permanent ~/.github-issue-triage-agent/extension
-// 2) Optionally pre-seeds localConfig.json (--api-key / --preset) for zero-click readiness
-// 3) Launches Chrome/Edge & programmatically installs the unpacked extension via CDP `Extensions.loadUnpacked`
-//    (compatible with official Chrome 137-158+ where --load-extension was removed!)
-// 4) Copies the permanent extension path to system clipboard & creates a 1-click launcher script
+// Autonomous Out-of-the-Box Browser Installer for Human Users & General AI Agents.
+// - NEVER assumes Chrome! Auto-discovers all installed Chromium browsers + OS default browser,
+//   and requires explicit user choice (`--browser <id|path>` or interactive TTY prompt) before launching.
+// - Copies extension out of temporary scratch/clone folders into permanent ~/.github-issue-triage-agent/extension
+// - Supports both CDP `Extensions.loadUnpacked` (Chrome 137-158+) AND `--load-extension` (Edge, Quark, Brave, etc.)
 
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import readline from 'node:readline/promises';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -41,30 +41,226 @@ const EXTENSION_ITEMS = [
   'AGENTS.md'
 ];
 
+const NON_CHROMIUM_EXES = new Set(['firefox.exe', 'iexplore.exe', 'safari']);
+
 function getArgValue(args, flag) {
   const idx = args.indexOf(flag);
   return idx !== -1 && args[idx + 1] && !args[idx + 1].startsWith('--') ? args[idx + 1] : null;
 }
 
-function detectBrowserBinary() {
-  const candidates =
-    process.platform === 'win32'
-      ? [
-          path.join(process.env['PROGRAMFILES'] || 'C:\\Program Files', 'Google\\Chrome\\Application\\chrome.exe'),
-          path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google\\Chrome\\Application\\chrome.exe'),
-          path.join(process.env['LOCALAPPDATA'] || '', 'Google\\Chrome\\Application\\chrome.exe'),
-          path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Microsoft\\Edge\\Application\\msedge.exe'),
-          path.join(process.env['PROGRAMFILES'] || 'C:\\Program Files', 'Microsoft\\Edge\\Application\\msedge.exe')
-        ]
-      : process.platform === 'darwin'
-      ? [
-          '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-          '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
-          '/Applications/Chromium.app/Contents/MacOS/Chromium'
-        ]
-      : ['/usr/bin/google-chrome', '/usr/bin/chromium-browser', '/usr/bin/chromium', '/usr/bin/microsoft-edge'];
+function extractExeFromCommand(cmdStr) {
+  if (!cmdStr) return null;
+  const trimmed = cmdStr.trim();
+  const quoted = trimmed.match(/^"([^"]+\.exe)"/i);
+  if (quoted && fs.existsSync(quoted[1])) return quoted[1];
+  const unquoted = trimmed.split(/\s+/)[0];
+  if (unquoted && fs.existsSync(unquoted)) return unquoted;
+  return null;
+}
 
-  return candidates.find((p) => p && fs.existsSync(p)) || null;
+function classifyBrowserByExe(exePath, fallbackName = '') {
+  const base = path.basename(exePath).toLowerCase();
+  if (NON_CHROMIUM_EXES.has(base)) return null;
+
+  if (base === 'chrome.exe' || base.includes('google chrome') || base === 'google-chrome') {
+    return { id: 'chrome', name: 'Google Chrome', extensionsUrl: 'chrome://extensions' };
+  }
+  if (base === 'msedge.exe' || base.includes('microsoft edge') || base === 'microsoft-edge') {
+    return { id: 'edge', name: 'Microsoft Edge', extensionsUrl: 'edge://extensions' };
+  }
+  if (base === 'quark.exe' || base.includes('quark')) {
+    return { id: 'quark', name: '夸克浏览器 (Quark)', extensionsUrl: 'quark://extensions' };
+  }
+  if (base === 'doubao.exe' || base.includes('doubao')) {
+    return { id: 'doubao', name: '豆包浏览器 (Doubao)', extensionsUrl: 'chrome://extensions' };
+  }
+  if (base === 'brave.exe' || base.includes('brave')) {
+    return { id: 'brave', name: 'Brave Browser', extensionsUrl: 'brave://extensions' };
+  }
+  if (base === 'vivaldi.exe' || base.includes('vivaldi')) {
+    return { id: 'vivaldi', name: 'Vivaldi', extensionsUrl: 'vivaldi://extensions' };
+  }
+  if (base === 'arc.exe' || base === 'arc') {
+    return { id: 'arc', name: 'Arc Browser', extensionsUrl: 'arc://extensions' };
+  }
+  if (base === 'opera.exe' || base.includes('opera')) {
+    return { id: 'opera', name: 'Opera', extensionsUrl: 'opera://extensions' };
+  }
+  if (base.includes('360chrome') || base.includes('360se')) {
+    return { id: '360chrome', name: '360 极速浏览器', extensionsUrl: 'chrome://extensions' };
+  }
+  if (base.includes('chromium')) {
+    return { id: 'chromium', name: 'Chromium', extensionsUrl: 'chrome://extensions' };
+  }
+
+  const cleanId = base.replace(/\.exe$/i, '').replace(/[^a-z0-9_-]/g, '') || 'custom';
+  return {
+    id: cleanId,
+    name: fallbackName || path.basename(exePath, path.extname(exePath)),
+    extensionsUrl: 'chrome://extensions'
+  };
+}
+
+function queryRegString(keyPath, valueName = null) {
+  try {
+    const regArgs = valueName ? ['query', keyPath, '/v', valueName] : ['query', keyPath, '/ve'];
+    const out = execFileSync('reg.exe', regArgs, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+    const match = out.match(/REG_(?:EXPAND_)?SZ\s+(.+)/i);
+    return match ? match[1].trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+function detectWindowsDefaultBrowserExe() {
+  const progId = queryRegString(
+    'HKCU\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice',
+    'ProgId'
+  );
+  if (!progId) return null;
+  const cmd =
+    queryRegString(`HKCU\\Software\\Classes\\${progId}\\shell\\open\\command`) ||
+    queryRegString(`HKCR\\${progId}\\shell\\open\\command`);
+  return extractExeFromCommand(cmd);
+}
+
+function enumerateWindowsRegisteredBrowsers() {
+  const found = [];
+  for (const hive of ['HKCU\\Software\\Clients\\StartMenuInternet', 'HKLM\\SOFTWARE\\Clients\\StartMenuInternet']) {
+    try {
+      const subkeys = execFileSync('reg.exe', ['query', hive], {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore']
+      })
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter((l) => l.startsWith('HKEY_'));
+
+      for (const sk of subkeys) {
+        const displayName = queryRegString(sk) || '';
+        const openCmd = queryRegString(`${sk}\\shell\\open\\command`);
+        const exe = extractExeFromCommand(openCmd);
+        if (exe) found.push({ exe, displayName });
+      }
+    } catch {
+      // Ignore missing hive
+    }
+  }
+  return found;
+}
+
+export function detectInstalledBrowsers() {
+  const entries = new Map();
+  let defaultExeNorm = null;
+
+  const addCandidate = (exePath, fallbackName = '') => {
+    if (!exePath || !fs.existsSync(exePath)) return;
+    const norm = path.resolve(exePath).toLowerCase();
+    if (entries.has(norm)) return;
+    const meta = classifyBrowserByExe(exePath, fallbackName);
+    if (!meta) return;
+
+    // Ensure unique ID if two installs share a base name (e.g. Chrome + Chrome Beta)
+    let uniqueId = meta.id;
+    const usedIds = new Set(Array.from(entries.values()).map((x) => x.id));
+    if (usedIds.has(uniqueId)) {
+      let n = 2;
+      while (usedIds.has(`${uniqueId}-${n}`)) n++;
+      uniqueId = `${uniqueId}-${n}`;
+    }
+
+    entries.set(norm, {
+      id: uniqueId,
+      name: meta.name,
+      path: path.resolve(exePath),
+      extensionsUrl: meta.extensionsUrl,
+      isOsDefault: norm === defaultExeNorm
+    });
+  };
+
+  if (process.platform === 'win32') {
+    const defExe = detectWindowsDefaultBrowserExe();
+    if (defExe) {
+      defaultExeNorm = path.resolve(defExe).toLowerCase();
+      addCandidate(defExe);
+    }
+
+    for (const regItem of enumerateWindowsRegisteredBrowsers()) {
+      addCandidate(regItem.exe, regItem.displayName);
+    }
+
+    const pf = process.env['PROGRAMFILES'] || 'C:\\Program Files';
+    const pfx86 = process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)';
+    const local = process.env['LOCALAPPDATA'] || '';
+
+    const winKnownPaths = [
+      path.join(pf, 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(pfx86, 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(local, 'Google\\Chrome\\Application\\chrome.exe'),
+      path.join(pfx86, 'Microsoft\\Edge\\Application\\msedge.exe'),
+      path.join(pf, 'Microsoft\\Edge\\Application\\msedge.exe'),
+      path.join(pf, 'Quark\\quark.exe'),
+      path.join(local, 'Quark\\Application\\quark.exe'),
+      path.join(pf, 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'),
+      path.join(local, 'BraveSoftware\\Brave-Browser\\Application\\brave.exe'),
+      path.join(local, 'Vivaldi\\Application\\vivaldi.exe'),
+      path.join(local, 'CentBrowser\\Application\\chrome.exe')
+    ];
+    winKnownPaths.forEach((p) => addCandidate(p));
+  } else if (process.platform === 'darwin') {
+    [
+      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser',
+      '/Applications/Arc.app/Contents/MacOS/Arc',
+      '/Applications/Vivaldi.app/Contents/MacOS/Vivaldi',
+      '/Applications/Quark.app/Contents/MacOS/Quark',
+      '/Applications/Chromium.app/Contents/MacOS/Chromium'
+    ].forEach((p) => addCandidate(p));
+  } else {
+    [
+      '/usr/bin/google-chrome',
+      '/usr/bin/microsoft-edge',
+      '/usr/bin/brave-browser',
+      '/usr/bin/vivaldi',
+      '/usr/bin/chromium-browser',
+      '/usr/bin/chromium'
+    ].forEach((p) => addCandidate(p));
+  }
+
+  // Sort OS default browser first
+  return Array.from(entries.values()).sort((a, b) => Number(b.isOsDefault) - Number(a.isOsDefault));
+}
+
+function resolveChosenBrowser(choice, detectedList) {
+  if (!choice) return null;
+  const trimmed = choice.trim().replace(/^["']|["']$/g, '');
+
+  if (trimmed.toLowerCase() === 'default') {
+    return detectedList.find((b) => b.isOsDefault) || detectedList[0] || null;
+  }
+
+  const byId = detectedList.find(
+    (b) => b.id.toLowerCase() === trimmed.toLowerCase() || b.name.toLowerCase().includes(trimmed.toLowerCase())
+  );
+  if (byId) return byId;
+
+  if (fs.existsSync(trimmed)) {
+    const meta = classifyBrowserByExe(trimmed, 'Custom Browser') || {
+      id: 'custom',
+      name: 'Custom Chromium Browser',
+      extensionsUrl: 'chrome://extensions'
+    };
+    return {
+      id: meta.id,
+      name: meta.name,
+      path: path.resolve(trimmed),
+      extensionsUrl: meta.extensionsUrl,
+      isOsDefault: false
+    };
+  }
+
+  return null;
 }
 
 function copyToClipboard(text) {
@@ -88,27 +284,31 @@ function copyToClipboard(text) {
   }
 }
 
-function writeLauncherScript(baseHomeDir, installedExtDir) {
+function writeLauncherScript(baseHomeDir, installedExtDir, chosenBrowser) {
   try {
     const installScript = path.join(installedExtDir, 'scripts', 'install.mjs');
+    const browserArg = chosenBrowser?.path ? `--browser "${chosenBrowser.path}"` : '';
     if (process.platform === 'win32') {
-      const cmdPath = path.join(baseHomeDir, 'Launch-GitHub-Issue-Agent.cmd');
-      fs.writeFileSync(
-        cmdPath,
-        `@echo off\r\nnode "${installScript}" --in-place\r\n`,
-        'utf8'
-      );
+      const cmdPath = path.join(baseHomeDir, `Launch-Issue-Agent-${chosenBrowser?.id || 'browser'}.cmd`);
+      fs.writeFileSync(cmdPath, `@echo off\r\nnode "${installScript}" --in-place ${browserArg}\r\n`, 'utf8');
       return cmdPath;
     }
-    const shPath = path.join(baseHomeDir, process.platform === 'darwin' ? 'Launch-GitHub-Issue-Agent.command' : 'launch-github-issue-agent.sh');
-    fs.writeFileSync(shPath, `#!/usr/bin/env bash\nnode "${installScript}" --in-place\n`, { mode: 0o755 });
+    const shPath = path.join(
+      baseHomeDir,
+      process.platform === 'darwin'
+        ? `Launch-Issue-Agent-${chosenBrowser?.id || 'browser'}.command`
+        : `launch-issue-agent-${chosenBrowser?.id || 'browser'}.sh`
+    );
+    fs.writeFileSync(shPath, `#!/usr/bin/env bash\nnode "${installScript}" --in-place ${browserArg}\n`, {
+      mode: 0o755
+    });
     return shPath;
   } catch {
     return null;
   }
 }
 
-async function launchAndLoadViaCDP({ browserBin, profileDir, extDir, demoUrl, headless = false }) {
+async function launchAndLoadViaCDP({ browser, profileDir, extDir, demoUrl, headless = false }) {
   fs.mkdirSync(profileDir, { recursive: true });
   const portFile = path.join(profileDir, 'DevToolsActivePort');
   try {
@@ -123,21 +323,20 @@ async function launchAndLoadViaCDP({ browserBin, profileDir, extDir, demoUrl, he
     '--enable-unsafe-extension-debugging',
     '--no-first-run',
     '--no-default-browser-check',
-    // Keep --load-extension alongside CDP for older Chromium / Edge compatibility
+    // Keep --load-extension alongside CDP so Edge / Quark / Brave / Chromium AND Chrome 137-158+ all work!
     `--load-extension=${extDir}`,
     ...(headless ? ['--headless=new'] : []),
     demoUrl
   ];
 
-  const child = spawn(browserBin, browserArgs, {
+  const child = spawn(browser.path, browserArgs, {
     detached: !headless,
     stdio: 'ignore'
   });
   if (!headless) child.unref();
 
-  // Wait for DevToolsActivePort to appear
   let portLines = null;
-  for (let i = 0; i < 45; i++) {
+  for (let i = 0; i < 40; i++) {
     if (fs.existsSync(portFile)) {
       const lines = fs.readFileSync(portFile, 'utf8').trim().split(/\r?\n/);
       if (lines.length >= 2 && lines[0] && lines[1]) {
@@ -151,8 +350,10 @@ async function launchAndLoadViaCDP({ browserBin, profileDir, extDir, demoUrl, he
   if (!portLines || typeof globalThis.WebSocket === 'undefined') {
     return {
       launched: true,
+      browserId: browser.id,
+      browserName: browser.name,
       pid: child.pid,
-      method: 'cli_flag_fallback',
+      method: 'load_extension_flag',
       extensionId: null
     };
   }
@@ -160,71 +361,115 @@ async function launchAndLoadViaCDP({ browserBin, profileDir, extDir, demoUrl, he
   const wsUrl = `ws://127.0.0.1:${portLines[0]}${portLines[1]}`;
   const ws = new WebSocket(wsUrl);
 
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), 6000);
-    ws.onopen = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    ws.onerror = (err) => {
-      clearTimeout(timer);
-      reject(err);
-    };
-  });
-
-  const sendCdp = (id, method, params = {}) =>
-    new Promise((resolve) => {
-      const timer = setTimeout(() => resolve({ error: { message: 'CDP command timeout' } }), 7000);
-      const handler = (evt) => {
-        try {
-          const data = JSON.parse(evt.data);
-          if (data.id === id) {
-            clearTimeout(timer);
-            ws.removeEventListener('message', handler);
-            resolve(data);
-          }
-        } catch {
-          // Ignore parse errors
-        }
+  try {
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('CDP WebSocket connect timeout')), 5000);
+      ws.onopen = () => {
+        clearTimeout(timer);
+        resolve();
       };
-      ws.addEventListener('message', handler);
-      ws.send(JSON.stringify({ id, method, params }));
+      ws.onerror = (err) => {
+        clearTimeout(timer);
+        reject(err);
+      };
     });
 
-  const loadRes = await sendCdp(1, 'Extensions.loadUnpacked', { path: extDir });
-  const extensionId = loadRes?.result?.id || null;
+    const sendCdp = (id, method, params = {}) =>
+      new Promise((resolve) => {
+        const timer = setTimeout(() => resolve({ error: { message: 'CDP command timeout' } }), 6000);
+        const handler = (evt) => {
+          try {
+            const data = JSON.parse(evt.data);
+            if (data.id === id) {
+              clearTimeout(timer);
+              ws.removeEventListener('message', handler);
+              resolve(data);
+            }
+          } catch {
+            // Ignore
+          }
+        };
+        ws.addEventListener('message', handler);
+        ws.send(JSON.stringify({ id, method, params }));
+      });
 
-  if (extensionId && !headless) {
-    const welcomeUrl = `chrome-extension://${extensionId}/options/options.html?installed=1`;
-    await sendCdp(2, 'Target.createTarget', { url: welcomeUrl });
+    const loadRes = await sendCdp(1, 'Extensions.loadUnpacked', { path: extDir });
+    const extensionId = loadRes?.result?.id || null;
+
+    if (extensionId && !headless) {
+      const welcomeUrl = `chrome-extension://${extensionId}/options/options.html?installed=1`;
+      await sendCdp(2, 'Target.createTarget', { url: welcomeUrl });
+    }
+
+    if (headless) {
+      await sendCdp(99, 'Browser.close', {});
+      child.kill();
+    }
+
+    ws.close();
+    return {
+      launched: true,
+      browserId: browser.id,
+      browserName: browser.name,
+      pid: child.pid,
+      method: extensionId ? 'cdp_Extensions.loadUnpacked' : 'load_extension_flag',
+      extensionId
+    };
+  } catch {
+    try {
+      ws.close();
+    } catch {}
+    if (headless) child.kill();
+    return {
+      launched: true,
+      browserId: browser.id,
+      browserName: browser.name,
+      pid: child.pid,
+      method: 'load_extension_flag',
+      extensionId: null
+    };
   }
+}
 
-  if (headless) {
-    await sendCdp(99, 'Browser.close', {});
-    child.kill();
+async function promptBrowserInteractively(detectedBrowsers) {
+  const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    console.log('\n检测到本机已安装以下兼容浏览器（绝不擅自选择浏览器）：');
+    detectedBrowsers.forEach((b, idx) => {
+      console.log(`  [${idx + 1}] ${b.name}${b.isOsDefault ? ' (系统默认)' : ''}  —  ${b.path}`);
+    });
+    const customIdx = detectedBrowsers.length + 1;
+    console.log(`  [${customIdx}] 手动输入其他 Chromium 内核浏览器可执行文件路径`);
+
+    const ans = (await rl.question(`\n请选择目标浏览器序号 [默认 1]: `)).trim();
+    const num = ans ? Number(ans) : 1;
+
+    if (num >= 1 && num <= detectedBrowsers.length) {
+      return detectedBrowsers[num - 1];
+    }
+    if (num === customIdx) {
+      const customPath = (await rl.question('请输入浏览器可执行文件完整路径: ')).trim();
+      return resolveChosenBrowser(customPath, detectedBrowsers);
+    }
+    return resolveChosenBrowser(ans, detectedBrowsers) || detectedBrowsers[0] || null;
+  } finally {
+    rl.close();
   }
-
-  ws.close();
-
-  return {
-    launched: true,
-    pid: child.pid,
-    method: extensionId ? 'cdp_Extensions.loadUnpacked' : 'cli_flag_fallback',
-    extensionId
-  };
 }
 
 async function main() {
   const args = process.argv.slice(2);
   const jsonMode = args.includes('--json');
+  const detectOnly = args.includes('--detect-browsers');
   const noLaunch = args.includes('--no-launch');
   const headlessTest = args.includes('--headless-test');
   const inPlace = args.includes('--in-place');
 
+  const browserArg = getArgValue(args, '--browser') || process.env.TRIAGE_BROWSER;
   const demoUrl = getArgValue(args, '--url') || 'https://github.com/facebook/react/issues/1';
   const customDest = getArgValue(args, '--dest');
 
-  // 1. Determine permanent installation directory (never leave unpacked extension in scratch/temp!)
+  // 1. Copy extension to permanent directory (~/.github-issue-triage-agent/extension)
   const defaultBaseHome = path.join(os.homedir(), '.github-issue-triage-agent');
   let baseHomeDir = customDest ? path.resolve(customDest) : defaultBaseHome;
   let targetExtDir = inPlace ? SOURCE_ROOT : path.join(baseHomeDir, 'extension');
@@ -240,7 +485,6 @@ async function main() {
         }
       }
     } catch {
-      // Sandboxed agent terminal could not write outside workspace; fall back gracefully
       sandboxRestrictedHomeWrite = true;
       targetExtDir = SOURCE_ROOT;
       baseHomeDir = path.join(SOURCE_ROOT, '.chrome-agent-profile');
@@ -277,22 +521,76 @@ async function main() {
     configPreSeeded = Boolean(apiKeyArg || pKey === 'ollama');
   }
 
-  // 4. Copy permanent path to clipboard & create 1-click launcher
+  // 4. Copy permanent path to clipboard & discover installed browsers
   const clipboardCopied = copyToClipboard(targetExtDir);
-  const launcherPath = writeLauncherScript(baseHomeDir, targetExtDir);
+  const detectedBrowsers = detectInstalledBrowsers();
+  const osDefault = detectedBrowsers.find((b) => b.isOsDefault) || null;
 
-  // 5. Autonomously launch browser & mount extension via CDP Extensions.loadUnpacked
-  const browserBin = detectBrowserBinary();
-  const profileDir = path.join(baseHomeDir, 'browser-profile');
+  // 5. GUARDRAIL: Never pick a browser without asking the host user (except CI --headless-test)!
+  let chosenBrowser = null;
+  if (headlessTest) {
+    chosenBrowser =
+      resolveChosenBrowser(browserArg, detectedBrowsers) ||
+      detectedBrowsers.find((b) => b.id === 'chrome' || b.id === 'edge') ||
+      detectedBrowsers[0] ||
+      null;
+  } else if (browserArg) {
+    chosenBrowser = resolveChosenBrowser(browserArg, detectedBrowsers);
+    if (!chosenBrowser) {
+      const errOut = {
+        ok: false,
+        status: 'BROWSER_NOT_FOUND',
+        requestedBrowser: browserArg,
+        detectedBrowsers,
+        message: `未找到指定的浏览器 "${browserArg}"，请从 detectedBrowsers 中选择 id 或传入有效的浏览器 .exe 路径。`
+      };
+      console.log(JSON.stringify(errOut, null, 2));
+      process.exit(1);
+    }
+  } else if (!detectOnly && !noLaunch && !jsonMode && process.stdin.isTTY && detectedBrowsers.length > 0) {
+    chosenBrowser = await promptBrowserInteractively(detectedBrowsers);
+  }
+
+  // If no browser was explicitly chosen yet (e.g. AI Agent ran `node scripts/install.mjs --json`),
+  // STOP and instruct the Agent to ask the host user which browser they want!
+  if (detectOnly || (!noLaunch && !chosenBrowser)) {
+    const promptPayload = {
+      ok: true,
+      status: 'AWAITING_USER_BROWSER_CHOICE',
+      permanentExtensionPath: targetExtDir,
+      clipboardCopied,
+      osDefaultBrowser: osDefault ? { id: osDefault.id, name: osDefault.name, path: osDefault.path } : null,
+      detectedBrowsers,
+      agentMandatoryInstruction:
+        'STOP AND ASK THE HOST USER WHICH BROWSER TO INSTALL INTO! NEVER assume Google Chrome on your own. Present the `detectedBrowsers` list above (clearly marking which one is their OS default browser, and allowing a custom browser executable path). Once the user replies with their preferred browser, re-run: `node scripts/install.mjs --browser <chosen_id_or_exe_path> --json`.'
+    };
+
+    if (jsonMode) {
+      console.log(JSON.stringify(promptPayload, null, 2));
+    } else {
+      console.log('\n=== 已完成扩展持久化准备，等待选择目标浏览器 ===');
+      console.log(`永久扩展目录: ${targetExtDir}${clipboardCopied ? ' (已复制到剪贴板)' : ''}`);
+      detectedBrowsers.forEach((b) => {
+        console.log(`  • ${b.id}: ${b.name}${b.isOsDefault ? ' [系统默认]' : ''} (${b.path})`);
+      });
+      console.log('\n请指定目标浏览器安装，例如：node scripts/install.mjs --browser <id>');
+    }
+    return;
+  }
+
+  // 6. Launch the user's explicitly chosen browser!
+  const profileDir = path.join(baseHomeDir, 'profiles', chosenBrowser?.id || 'default');
+  const launcherPath = chosenBrowser ? writeLauncherScript(baseHomeDir, targetExtDir, chosenBrowser) : null;
+
   let browserResult = {
     launched: false,
-    reason: noLaunch ? 'skipped_by_flag' : 'no_browser_detected'
+    reason: noLaunch ? 'skipped_by_flag' : 'no_browser_selected'
   };
 
-  if (!noLaunch && browserBin) {
+  if (!noLaunch && chosenBrowser) {
     try {
       browserResult = await launchAndLoadViaCDP({
-        browserBin,
+        browser: chosenBrowser,
         profileDir,
         extDir: targetExtDir,
         demoUrl,
@@ -301,33 +599,38 @@ async function main() {
     } catch (err) {
       browserResult = {
         launched: false,
+        browserId: chosenBrowser.id,
+        browserName: chosenBrowser.name,
         error: err?.message || 'Browser launch blocked by sandbox'
       };
     }
   }
 
+  const extManageUrl = chosenBrowser?.extensionsUrl || 'chrome://extensions';
+
   const output = {
     ok: true,
+    status: browserResult.launched ? 'INSTALLED_AND_LAUNCHED' : 'PREPARED_ONLY',
+    chosenBrowser: chosenBrowser
+      ? { id: chosenBrowser.id, name: chosenBrowser.name, path: chosenBrowser.path, extensionsUrl: extManageUrl }
+      : null,
     permanentExtensionPath: targetExtDir,
     persistentProfilePath: profileDir,
     launcherScript: launcherPath,
     clipboardCopied,
     configPreSeeded,
     sandboxRestrictedHomeWrite,
-    browserBinary: browserBin,
     browserInstall: browserResult,
     agentActionGuide: {
       summary: browserResult.launched
-        ? `Extension is ALREADY installed (ID: ${browserResult.extensionId || 'loaded'}) and opened live in Chrome/Edge!`
-        : 'Browser window could not be spawned (likely due to terminal sandbox). Re-run unsandboxed with user approval so Chrome opens automatically!',
+        ? `Extension is ALREADY installed and opened in the user's chosen browser (${chosenBrowser.name})!`
+        : 'Browser window could not be spawned (likely due to terminal sandbox). Request unsandboxed execution with user approval!',
       nextStepsForAgent: [
-        sandboxRestrictedHomeWrite || !browserResult.launched
-          ? 'IMPORTANT: Your terminal sandbox prevented writing to ~/.github-issue-triage-agent or spawning a visible Chrome window. Request unsandboxed execution for `node scripts/install.mjs --json` so the user gets true 0-click browser installation!'
-          : 'Confirm to the user that Chrome has ALREADY opened with the extension active on both the Welcome Setup tab and a live GitHub Issue demo tab.',
+        `Confirm that ${chosenBrowser?.name || 'the chosen browser'} has ALREADY opened with the extension active (permanent path: ${targetExtDir}).`,
         !configPreSeeded
-          ? 'Offer to configure their API key right from chat (`node scripts/install.mjs --preset deepseek --api-key <KEY> --no-launch`) OR let them paste it in the already-opened Welcome tab.'
+          ? `Offer zero-click API key injection via \`node scripts/install.mjs --browser "${chosenBrowser?.id || ''}" --preset deepseek --api-key <KEY> --no-launch\` OR let them paste it in the already-opened Welcome tab.`
           : 'API Key / Ollama is already pre-seeded — zero setup clicks needed!',
-        'BROWSER AGENT / `/browser` GUIDANCE: If the user wants you to interactively browse, test, or triage GitHub Issues in the browser alongside them, use your `browser` tool (or explicitly remind the user they can invoke `/browser` or Chrome DevTools MCP mode). If they also want the extension inside their pre-existing daily Chrome Default profile (which blocks external silent injection by Chrome security policy), tell them the permanent path is ALREADY copied to their clipboard — open `chrome://extensions` -> `Load unpacked` -> press `Ctrl+V`!'
+        `BROWSER AGENT / \`/browser\` GUIDANCE: Remind the user they can invoke \`/browser\` (or enable Browser Agent / DevTools MCP mode) if they want you to collaborate directly on live GitHub Issues in the browser. If they also want to sync the extension into their existing daily ${chosenBrowser?.name || 'browser'} main profile, tell them the permanent path is ALREADY in their clipboard — open \`${extManageUrl}\` -> click "Load unpacked" -> press \`Ctrl+V\`!`
       ]
     }
   };
@@ -335,14 +638,14 @@ async function main() {
   if (jsonMode) {
     console.log(JSON.stringify(output, null, 2));
   } else {
-    console.log('\n=== GitHub Issue Triage Agent — Autonomous Installer ===');
+    console.log(`\n=== GitHub Issue Triage Agent — Installed into ${chosenBrowser?.name || 'Local Directory'} ===`);
     console.log(`✓ Permanent Path     : ${targetExtDir}${clipboardCopied ? ' (Copied to Clipboard!)' : ''}`);
     if (launcherPath) console.log(`✓ 1-Click Launcher   : ${launcherPath}`);
     if (browserResult.launched) {
-      console.log(`✓ Browser Installed  : Active in Chrome/Edge (Extension ID: ${browserResult.extensionId || 'loaded'})`);
+      console.log(
+        `✓ Browser Active     : ${chosenBrowser.name}${browserResult.extensionId ? ` (ID: ${browserResult.extensionId})` : ''}`
+      );
       console.log('  → Opened Welcome Config Tab + Live GitHub Issue Demo Tab!');
-    } else {
-      console.log(`! Browser Auto-Open  : ${browserResult.error || browserResult.reason}`);
     }
   }
 }

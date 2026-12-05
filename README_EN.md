@@ -16,8 +16,9 @@
 
 > [!IMPORTANT]
 > **🤖 Mandatory Directive for AI Agents (Antigravity / Claude Code / Cursor / Codex / OpenClaw):**
-> When a user asks you to install this extension, **NEVER leave it in a temporary `scratch` directory or stop at printing manual steps!**
-> Execute **`node scripts/install.mjs --json`** (in unsandboxed/host mode so GUI Chrome can launch and `~/.github-issue-triage-agent` can be written). This script permanently copies the extension to `~/.github-issue-triage-agent/extension`, launches Chrome/Edge, **autonomously mounts the extension via CDP `Extensions.loadUnpacked`** (compatible with Chrome 137–158+), opens the Welcome tab + live GitHub Issue demo tab, and copies the permanent path to clipboard. Prompt the user about `/browser` when interactive browser collaboration is helpful. Full protocol: [AGENTS.md](./AGENTS.md).
+> 1. **NEVER assume Google Chrome without asking!** First run **`node scripts/install.mjs --detect-browsers --json`** to prepare `~/.github-issue-triage-agent/extension` and discover all Chromium browsers installed on the host + the user's OS default browser (Edge, Quark, Brave, Arc, Vivaldi, Chrome, etc.).
+> 2. **ASK the host user which detected browser they want to install into** (unless already specified in their prompt).
+> 3. Run **`node scripts/install.mjs --browser <chosen_id_or_path> --json`** to launch **their chosen browser** with the extension mounted via CDP `Extensions.loadUnpacked` + `--load-extension`, and remind them about `/browser` when live browser collaboration is helpful. Full protocol: [AGENTS.md](./AGENTS.md).
 
 ---
 

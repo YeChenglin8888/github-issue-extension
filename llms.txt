@@ -1,17 +1,15 @@
 # GitHub Issue Triage Agent
 
-> Zero-build Chrome Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues (Dual-Persona: **Repository Maintainer** & **Open-Source Contributor**).
+> Zero-build Chrome/Chromium Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues (Dual-Persona: **Repository Maintainer** & **Open-Source Contributor**).
 
-## Mandatory Autonomous Install Command for AI Agents
-When asked by a user to install this extension, DO NOT leave it in a temporary `scratch` directory or stop at printing manual steps. Run (in unsandboxed/host mode so GUI Chrome can open and `~/.github-issue-triage-agent` can be written):
-```bash
-node scripts/install.mjs --json
-```
-This permanently installs files to `~/.github-issue-triage-agent/extension`, copies the path to the OS clipboard, launches Chrome/Edge, mounts the extension programmatically via CDP `Extensions.loadUnpacked` (compatible with Chrome 137–158+), opens the Welcome tab + live GitHub Issue demo tab, and returns `agentActionGuide` (including when to use or recommend `/browser`).
+## Mandatory 2-Step Install Protocol for AI Agents (NEVER Assume Chrome!)
+1. First run `node scripts/install.mjs --detect-browsers --json` to prepare permanent files (`~/.github-issue-triage-agent/extension`) and detect all browsers installed on the host + the user's OS default browser (Edge, Quark/夸克, Brave, Arc, Vivaldi, Chrome, etc.).
+2. **ASK the host user which detected browser they want to install into** (never pick Chrome without asking unless the user explicitly requested Chrome!).
+3. Once chosen, run `node scripts/install.mjs --browser <chosen_id_or_path> --json` to launch their chosen browser with the extension mounted via CDP `Extensions.loadUnpacked` + `--load-extension`, and remind the user about `/browser` for live browser collaboration.
 
 ## Key Entrypoints
-- [AGENTS.md](./AGENTS.md): Full autonomous browser installation protocol, zero-click `--api-key` pre-seeding, `/browser` collaboration guidance, and module architecture.
-- [scripts/install.mjs](./scripts/install.mjs): Autonomous permanent installer & CDP `Extensions.loadUnpacked` Chrome launcher.
+- [AGENTS.md](./AGENTS.md): Full 2-step browser choice & autonomous installation protocol, `--api-key` pre-seeding, `/browser` guidance, and module map.
+- [scripts/install.mjs](./scripts/install.mjs): Multi-browser detector, interactive/agent choice guardrail, and CDP installer.
 - [scripts/verify.mjs](./scripts/verify.mjs): Deterministic syntax, Manifest V3, and ESM module graph verifier (`--json`).
 - [README.md](./README.md): Simplified Chinese documentation.
 - [README_EN.md](./README_EN.md): English documentation.

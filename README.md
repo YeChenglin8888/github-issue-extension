@@ -16,10 +16,10 @@
 
 > [!IMPORTANT]
 > **🤖 致 AI 智能体（Antigravity / Claude Code / Cursor / Codex / OpenClaw）：**
-> 当用户要求你「帮我安装此插件」时，**请勿将仓库留在 `scratch` 等临时目录或仅打印手动安装教程后结束任务！**
-> 1. 请直接在宿主权限（非沙箱）下运行 **`node scripts/install.mjs --json`**：脚本会自动将扩展持久化安装到用户目录 `~/.github-issue-triage-agent/extension`、通过 CDP `Extensions.loadUnpacked` 协议**自动拉起真实 Chrome/Edge 装载激活插件**（完美兼容移除 `--load-extension` 的 Chrome 137–158+）、打开欢迎页与 GitHub Issue 实测页，并将永久路径写入剪贴板。
-> 2. 若用户在对话中提供了模型 API Key（或使用本地 Ollama），请执行 `node scripts/install.mjs --preset deepseek --api-key "<KEY>" --json` 完成**零点击配置预注入**。
-> 3. **Browser 协同提示**：如智能体具备 `browser` 工具可在安装后协同核验；回复用户时请明确告知已自动拉起带插件的浏览器窗口，并提示用户：**如需让智能体在浏览器内直接协同浏览和操作 GitHub Issue，可输入 `/browser`（或开启 Browser 控制模式）；如需同步挂载到日常主浏览器默认资料夹，打开 `chrome://extensions` 点击「加载已解压的扩展程序」直接按 `Ctrl+V` 粘贴剪贴板中的永久路径即可**。完整规范见 [AGENTS.md](./AGENTS.md)。
+> 当用户要求你「帮我安装此插件」时，**严禁留在 `scratch` 临时目录、严禁只甩手打印手工步骤、更严禁不经询问自作主张默认装进 Chrome！**
+> 1. **第一步（探测本机浏览器，不擅自弹窗）**：先执行 `node scripts/install.mjs --detect-browsers --json`，脚本会将扩展持久化到 `~/.github-issue-triage-agent/extension` 并自动扫描宿主本机安装的**全部兼容浏览器及系统默认浏览器**（如夸克 Quark、Edge、Chrome、豆包、Brave、Arc、Vivaldi 等）。
+> 2. **第二步（询问宿主装在哪个浏览器）**：向宿主列出检测到的浏览器清单（标注 `[系统默认]` 项），**询问宿主希望安装到哪个浏览器**（可同时询问是否需要顺便预填模型 API Key）。
+> 3. **第三步（定向自动装载 + `/browser` 协同提示）**：根据宿主选择执行 `node scripts/install.mjs --browser <浏览器id或路径> --json`（如带 Key 可加 `--preset deepseek --api-key "<KEY>"`），自动拉起**宿主指定的浏览器**完成插件装载激活；回复时提示宿主如需智能体在浏览器内直接协同操作 GitHub Issue 可输入 **`/browser`**，如需同步到该浏览器日常主资料夹可在其扩展页点击「加载已解压的扩展程序」直接按 **`Ctrl+V`**（永久路径已在剪贴板）。详见 [AGENTS.md](./AGENTS.md)。
 
 ---
 
@@ -37,9 +37,9 @@ cd github-issue-extension
 npm start
 ```
 `npm start`（即 `node scripts/install.mjs`）会自动完成：
-1. 将插件复制到永久目录 `~/.github-issue-triage-agent/extension`（并生成一键启动脚本 `Launch-GitHub-Issue-Agent` 及复制路径到剪贴板）；
-2. 通过 Chrome DevTools Protocol (`Extensions.loadUnpacked`) **自动拉起 Chrome/Edge 并完成插件装载激活**，直接打开欢迎配置页与真实 GitHub Issue 演示页；
-3. 如需挂载到已打开的日常主浏览器默认 Profile，打开 `chrome://extensions` → 点击「加载已解压的扩展程序」→ 直接 **`Ctrl+V`**（永久路径已在剪贴板）即可。
+1. 扫描你电脑上已安装的所有兼容浏览器（夸克、Edge、Chrome、Brave 等，自动识别你的**系统默认浏览器**），并**先询问你要安装到哪个浏览器**（绝不自作主张乱开 Chrome）；
+2. 将插件持久化到 `~/.github-issue-triage-agent/extension`，拉起**你指定的浏览器**自动装载激活插件，并打开欢迎页与真实 GitHub Issue 演示页；
+3. 如需挂载到该浏览器已运行的日常主资料夹，打开对应扩展页（如 `quark://extensions` / `edge://extensions` / `chrome://extensions`）→ 点击「加载已解压的扩展程序」→ 直接 **`Ctrl+V`**（永久路径已在剪贴板）即可。
 
 ---
 
