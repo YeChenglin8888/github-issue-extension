@@ -16,9 +16,10 @@
 
 > [!IMPORTANT]
 > **🤖 致 AI 智能体（Antigravity / Claude Code / Cursor / Codex / OpenClaw）：**
-> 当用户要求你「帮我安装此插件」时，请严格遵守以下准则：
-> 1. **先探测并询问宿主浏览器（严禁擅自装进 Chrome 或留在 `scratch` 临时目录）**：先执行 `node scripts/install.mjs --detect-browsers --json`，将扩展持久化到 `~/.github-issue-triage-agent/extension`，扫描本机全部兼容浏览器（夸克 Quark、Edge、Chrome、豆包、Brave 等）后**询问宿主希望安装到哪个浏览器**。
-> 2. **直达宿主真实主窗口（严禁开空白隔离浏览器谎称已装入插件中心）**：根据宿主选择执行 `node scripts/install.mjs --browser <浏览器id> --json`（如带 Key 可加 `--preset deepseek --api-key "<KEY>"`）。由于现代浏览器安全沙箱禁止外部脚本静默改写主资料夹的「插件中心」，脚本会将永久路径自动写入剪贴板，并**直接在宿主正在使用的真实浏览器主窗口打开可视化入驻向导页**——诚实引导宿主在 `<quark|edge|chrome>://extensions` 点「加载已解压的扩展程序」按 **`Ctrl+V` + 回车**（5 秒永久常驻插件中心列表，点开即用！）；同时提示宿主如需智能体在网页端协同操作可输入 **`/browser`**。详见 [AGENTS.md](./AGENTS.md)。
+> 当用户要求你「帮我安装 / 本地导入此插件」时，请按以下流程引导或完成**本地导入**：
+> 1. **先探测并询问目标浏览器（严禁擅自装进 Chrome 或留在 `scratch` 临时目录）**：先执行 `node scripts/install.mjs --detect-browsers --json` 扫描宿主本机全部兼容浏览器（夸克 Quark、Edge、Chrome、豆包、Brave 等），向宿主列出并**询问要本地导入到哪个浏览器**。
+> 2. **生成全格式本地导入包并联动弹窗**：根据宿主选择执行 `node scripts/install.mjs --browser <浏览器id> --json`（如带 Key 可加 `--preset deepseek --api-key "<KEY>"`）。脚本会在永久目录 `~/.github-issue-triage-agent/` 同时备妥 **已解压 `extension` 文件夹、根级 `manifest` 的 `.zip` 导入包与 `.crx` 离线包**，自动复制路径到剪贴板、**自动弹出资源管理器高亮选中 `extension` 文件夹**，并在宿主所选浏览器打开可视化本地导入向导页。
+> 3. **执行或引导一键本地导入**：若智能体具备桌面 GUI / 扩展页控制能力，可直接进入 `<quark|edge|chrome>://extensions` 开启开发者模式完成本地导入；若受限于网页沙箱无法访问浏览器内部扩展页，请清晰引导宿主在扩展管理页开启「开发者模式」后，**直接从已弹出的资源管理器将高亮的 `extension` 文件夹拖入浏览器页面**（或点「加载已解压的扩展程序」按 **`Ctrl+V` + 回车**）完成导入常驻插件中心，并提示后续可用 **`/browser`** 协同操作 GitHub 页面。详见 [AGENTS.md](./AGENTS.md)。
 
 ---
 

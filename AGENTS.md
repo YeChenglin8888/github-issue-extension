@@ -1,51 +1,56 @@
-# AGENTS.md — Browser Discovery, Honest Extension Center Onboarding & Protocol for AI Agents
+# AGENTS.md — Local Extension Import Protocol for AI Agents
 
-> **CRITICAL DIRECTIVES FOR ALL AI AGENTS (Antigravity, Claude Code, Cursor, Codex, OpenClaw, Devin):**
-> 1. **NEVER assume Google Chrome on your own!** Users frequently use **夸克 (Quark), Microsoft Edge, 豆包 (Doubao), Brave, Arc, Vivaldi, or Chrome**. Always run `--detect-browsers --json` first and **ASK the host user which browser they want to install into**.
-> 2. **NEVER leave the extension in a temporary `scratch` / `/tmp` folder!** `scripts/install.mjs` automatically copies the extension to permanent `~/.github-issue-triage-agent/extension` and copies that path to the system clipboard.
-> 3. **BE 100% HONEST ABOUT CHROMIUM SECURITY BOUNDARIES (Never Fake-Claim Silent Injection!)**:
->    All modern Chromium browsers (Quark, Chrome, Edge, Brave) protect the user's real main-profile **Extension Center (`插件中心列表`)** (`Secure Preferences` HMAC) against silent background injection of unpublished extensions, and OS folder-picker dialogs cannot be clicked by background scripts. **DO NOT** spawn throwaway isolated `--user-data-dir` blank browsers and claim the extension is installed in their real browser! Instead, `install.mjs --browser <choice>` opens a sleek visual 1-paste guide **directly inside their real running browser window** with the permanent path already in their clipboard (`Ctrl+V` + Enter -> permanently added to `插件中心列表`, click-and-use!).
+> **DIRECTIVES FOR ALL AI AGENTS (Antigravity, Claude Code, Cursor, Codex, OpenClaw, Devin):**
+> When a user asks you to install this extension (`帮我安装...` / `本地导入这个插件`):
+> 1. **Ask Which Browser First (NEVER Assume Chrome!)**: Run `node scripts/install.mjs --detect-browsers --json` to scan all installed Chromium browsers on the host (`夸克 Quark`, `Edge`, `Chrome`, `豆包 Doubao`, `Brave`, `Vivaldi`, `Arc`, etc.) and **ask the host user which browser they want to import the plugin into**.
+> 2. **Prepare Permanent Local Import Artifacts & Open Local Import UI**: Never leave files in temporary `scratch` folders! Once the user picks a browser, run `node scripts/install.mjs --browser <chosen_id_or_exe_path> --json`.
+>    This automatically generates **all three local import formats** in `~/.github-issue-triage-agent/` (`extension/` unpacked folder, root-manifest `github-issue-extension.zip`, and `github-issue-extension.crx`), copies the folder path to clipboard, **pops open OS File Explorer highlighting the `extension` folder**, and opens a visual local-import guide tab right inside their chosen browser!
+> 3. **Execute or Guide Local Import Into Extension Center (`插件中心`)**:
+>    - **If you have Desktop GUI / Computer-Use / Browser Extension automation** capable of operating `<browser>://extensions`: open `<chosenBrowser.extensionsUrl>`, toggle on **开发者模式 (Developer mode)**, and locally import `~/.github-issue-triage-agent/extension` directly!
+>    - **If your browser tool is sandboxed from internal `chrome://` / `quark://` pages**: guide the user to complete local import in 2 seconds using the windows already popped open on their screen (either **drag the highlighted `extension` folder from File Explorer straight onto the browser extensions page**, OR click **加载已解压的扩展程序** and press **`Ctrl+V` + Enter**), and remind them they can invoke `/browser` afterwards to collaborate on live GitHub Issues!
 
 ---
 
-## 1. Mandatory Two-Step Installation Workflow for AI Agents
+## 1. Step-by-Step Local Import Workflow
 
-### Step 1: Prepare Permanent Directory & Discover Installed Browsers
+### Step 1: Detect Host Browsers
 ```bash
 git clone https://github.com/YeChenglin8888/github-issue-extension.git
 cd github-issue-extension
 
 node scripts/install.mjs --detect-browsers --json
 ```
-Outputs `"status": "AWAITING_USER_BROWSER_CHOICE"` with `detectedBrowsers` and `osDefaultBrowser` (without launching any browser).
+Returns `"status": "AWAITING_USER_BROWSER_CHOICE"` with `detectedBrowsers` and `osDefaultBrowser`.
 
-### Step 2: Ask the Host User Which Browser (and Optional API Key)
-Show the detected browsers on their machine (marking `[系统默认]`) and ask:
-1. **你想把插件安装到哪个浏览器？**
-2. *（可选）* 是否顺便提供模型 API Key（如 DeepSeek / OpenAI / Gemini / 免 Key 本地 Ollama）由我直接预写入配置？
+### Step 2: Ask the Host User Which Browser
+Present the `detectedBrowsers` list (marking `[系统默认]`) and ask which browser they want to locally import the plugin into (optionally asking if they want to pre-fill an LLM API key).
 
-### Step 3: Open the Visual 1-Paste Onboarding in Their Real Chosen Browser
+### Step 3: Build Local Import Packages & Trigger Browser + Explorer
 ```bash
-# Opens the visual Extension Center guide directly inside their real chosen browser & copies path to clipboard:
 node scripts/install.mjs --browser <chosen_id_or_exe_path> --json
 
-# With optional zero-click API key pre-seeding:
+# Optional zero-click API key pre-seeding:
 node scripts/install.mjs --browser <chosen_id_or_exe_path> --preset deepseek --api-key "<USER_KEY>" --json
 ```
+Produces in `~/.github-issue-triage-agent/`:
+- `extension/` — Permanent unpacked extension folder (pre-selected in File Explorer & copied to clipboard)
+- `github-issue-extension.zip` — Root-level `manifest.json` ZIP package for local drag-and-drop or Store upload
+- `github-issue-extension.crx` — Locally packed CRX archive (when Chrome/Edge CLI packer is available on host)
 
-### Step 4: Honest Final Reply + `/browser` Collaboration Prompt
-1. Tell the user clearly that the extension has been permanently placed at `~/.github-issue-triage-agent/extension` (**already copied to their clipboard**) and the visual guide tab is now open in their real **chosen browser**.
-2. Give the **single 5-second step** to permanently add it to their **插件中心列表**:
-   - Open `<extensionsUrl>` (e.g. `quark://extensions` / `edge://extensions` / `chrome://extensions`, one-click copyable on the opened guide tab) → toggle **开发者模式** → click **加载已解压的扩展程序** → press **`Ctrl+V` + Enter**!
-   - The moment they press Enter, the extension permanently joins their **插件中心列表** (click-and-use on any tab, with built-in URL jump & 1-click React/Vite/VSCode demo issues!) and automatically pops open its Welcome tab.
-3. **Prompt `/browser` When Relevant**: Remind the user they can invoke `/browser` (or Browser Agent mode) whenever they want you to browse and collaborate on live GitHub Issues alongside them.
+### Step 4: Final Reply & `/browser` Guidance
+1. Confirm that local import packages are ready in `~/.github-issue-triage-agent/`, File Explorer is open with `extension` highlighted, and the visual guide tab is open in their chosen browser.
+2. If your agent runtime could not click `<browser>://extensions` directly, give the 2-second local import finish:
+   - Open `<extensionsUrl>` (e.g., `quark://extensions` / `edge://extensions` / `chrome://extensions`, 1-click copyable on the guide page) and enable **开发者模式**;
+   - **Drag the highlighted `extension` folder directly into the browser page** (or click **加载已解压的扩展程序** → **`Ctrl+V` + Enter**).
+   - Once imported, the plugin permanently resides in their top-right **插件中心列表** (click-and-use on any page!) and auto-opens its Welcome tab.
+3. Remind the user they can use **`/browser`** whenever they want you to interactively browse and triage GitHub Issues with them.
 
 ---
 
-## 2. CI / Automated Headless Verification
+## 2. CI / Verification Commands
 
 ```bash
-node scripts/verify.mjs --json                  # Syntax, Manifest V3, asset paths & ESM graph check
-node scripts/install.mjs --headless-test --json # Automated headless Chromium CDP Extensions.loadUnpacked smoke test
-node scripts/pack.mjs                           # Build dist/github-issue-extension.zip (ready for Chrome Web Store / Edge Add-ons upload)
+node scripts/verify.mjs --json                  # Verify Manifest V3, asset paths, JS syntax & ESM graph
+node scripts/install.mjs --headless-test --json # Headless Chromium CDP Extensions.loadUnpacked smoke test
+node scripts/pack.mjs                           # Build dist/github-issue-extension.zip
 ```

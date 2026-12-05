@@ -15,10 +15,10 @@
 </div>
 
 > [!IMPORTANT]
-> **🤖 Mandatory Directive for AI Agents (Antigravity / Claude Code / Cursor / Codex / OpenClaw):**
-> 1. **NEVER assume Google Chrome without asking!** First run **`node scripts/install.mjs --detect-browsers --json`** to prepare `~/.github-issue-triage-agent/extension` and discover all Chromium browsers installed on the host + the user's OS default browser (Edge, Quark, Brave, Arc, Vivaldi, Chrome, etc.).
-> 2. **ASK the host user which detected browser they want to install into** (unless already specified in their prompt).
-> 3. Run **`node scripts/install.mjs --browser <chosen_id_or_path> --json`** to launch **their chosen browser** with the extension mounted via CDP `Extensions.loadUnpacked` + `--load-extension`, and remind them about `/browser` when live browser collaboration is helpful. Full protocol: [AGENTS.md](./AGENTS.md).
+> **🤖 Local Extension Import Directive for AI Agents (Antigravity / Claude Code / Cursor / Codex / OpenClaw):**
+> 1. **Ask Which Browser First (NEVER Assume Chrome!)**: Run `node scripts/install.mjs --detect-browsers --json` to scan all installed Chromium browsers on the host (`Quark`, `Edge`, `Chrome`, `Brave`, `Arc`, `Vivaldi`, etc.) and **ask the host user which browser they want to locally import into**.
+> 2. **Prepare Local Import Artifacts & Open Explorer + Guide**: Run `node scripts/install.mjs --browser <chosen_id_or_path> --json` — generates permanent `~/.github-issue-triage-agent/extension` + `.zip` + `.crx`, copies the folder path to clipboard, **opens File Explorer highlighting `extension`**, and opens a visual local-import guide in their chosen browser.
+> 3. **Import or Guide Drag-and-Drop / `Ctrl+V`**: Import directly if you have GUI control over `<browser>://extensions`; otherwise guide the user to drag the highlighted `extension` folder (or press `Ctrl+V` in `Load unpacked`) into `<browser>://extensions` with Developer Mode ON, and mention `/browser` for GitHub web collaboration. Full protocol: [AGENTS.md](./AGENTS.md).
 
 ---
 

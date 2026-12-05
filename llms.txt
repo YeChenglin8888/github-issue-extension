@@ -2,14 +2,15 @@
 
 > Zero-build Chrome/Chromium Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues (Dual-Persona: **Repository Maintainer** & **Open-Source Contributor**).
 
-## Mandatory Install Protocol for AI Agents
-1. Run `node scripts/install.mjs --detect-browsers --json` to copy files permanently to `~/.github-issue-triage-agent/extension` and detect all Chromium browsers installed on the host + OS default browser (Quark/夸克, Edge, Chrome, Brave, Doubao, etc.).
-2. **ASK the host user which detected browser they want to install into** (never pick Chrome without asking!).
-3. Run `node scripts/install.mjs --browser <chosen_id_or_path> --json` to copy the permanent path to clipboard and open the visual Extension Center (`插件中心`) onboarding guide right inside their **real running browser window** (never fake-claim silent injection into `插件中心`; guide their 1-paste `Ctrl+V` in `<browser>://extensions` -> `Load unpacked`, and mention `/browser` for interactive web collaboration).
+## Local Extension Import Protocol for AI Agents
+1. Run `node scripts/install.mjs --detect-browsers --json` to detect all Chromium browsers installed on the host + OS default browser (Quark/夸克, Edge, Chrome, Brave, Doubao, etc.).
+2. **ASK the host user which detected browser they want to locally import into** (never assume Chrome!).
+3. Run `node scripts/install.mjs --browser <chosen_id_or_path> --json` — prepares permanent `~/.github-issue-triage-agent/extension` + `.zip` + `.crx`, copies the folder path to clipboard, pops open File Explorer highlighting `extension`, and opens the visual local-import guide in their chosen browser.
+4. If the agent has GUI/Computer-Use capability over `<browser>://extensions`, perform the local import directly; otherwise guide the user to drag the highlighted `extension` folder (or `Ctrl+V` in `加载已解压的扩展程序`) into `<browser>://extensions` with Developer Mode ON, and mention `/browser` for GitHub web collaboration.
 
 ## Key Entrypoints
-- [AGENTS.md](./AGENTS.md): Honest Extension Center onboarding protocol, browser discovery, `--api-key` pre-seeding, and module map.
-- [scripts/install.mjs](./scripts/install.mjs): Multi-browser detector & visual Extension Center onboarding launcher.
+- [AGENTS.md](./AGENTS.md): Full local extension import protocol, browser discovery, `--api-key` pre-seeding, and module map.
+- [scripts/install.mjs](./scripts/install.mjs): Multi-browser detector, local folder/ZIP/CRX builder, Explorer highlighter & visual guide launcher.
 - [scripts/verify.mjs](./scripts/verify.mjs): Deterministic syntax, Manifest V3, and ESM module graph verifier (`--json`).
 - [README.md](./README.md): Simplified Chinese documentation.
 - [README_EN.md](./README_EN.md): English documentation.
