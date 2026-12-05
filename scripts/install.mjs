@@ -473,20 +473,15 @@ function writeVisualInstallGuideHtml(baseHomeDir, extDir, archives, browser) {
       </div>
 
       <div class="step">
-        <div class="step-title">第 2 步：二选一完成本地导入</div>
-        <div class="methods">
-          <div class="method-box">
-            <strong>方式 A：直接鼠标拖入（最省事）</strong>
-            直接从刚弹出的文件资源管理器窗口，把高亮选中的 <code>extension</code> 文件夹拖进扩展管理页面松手即可！
-          </div>
-          <div class="method-box">
-            <strong>方式 B：加载已解压文件夹（100% 兼容）</strong>
-            点击页面左上角「加载已解压的扩展程序」，在弹出的地址栏直接按 <code>Ctrl+V</code> 回车选择即可！
-          </div>
+        <div class="step-title">第 2 步：点击「加载已解压的扩展程序」按钮导入（100% 稳妥）</div>
+        <div class="method-box">
+          <strong>标准操作（仅需首次操作 1 次，之后永久常驻「我的插件」）：</strong>
+          1. 点击页面上的<strong>「加载已解压的扩展程序」</strong>按钮；<br/>
+          2. 在弹出的选择文件夹窗口顶部地址栏（或底部文件夹输入框）直接按 <code>Ctrl+V</code> 粘贴路径并回车，再点右下角<strong>「选择文件夹」</strong>即可！
         </div>
         <div class="code-row">
           <span>${escapeHtml(extDir)}</span>
-          <button class="btn" id="copyPathBtn">重新复制文件夹路径</button>
+          <button class="btn" id="copyPathBtn">复制插件文件夹路径</button>
         </div>
       </div>
 
@@ -766,9 +761,9 @@ async function main() {
       agentDirectImportHint:
         'If you have Desktop GUI / Computer-Use / Browser Extension automation capable of operating `<browser>://extensions`, open the browser extensions page, turn on Developer Mode, and locally import `localImportArtifacts.unpackedFolder` directly for the user!',
       userGuidedLocalImportSteps: [
-        `Local plugin artifacts are ready in \`${baseHomeDir}\` (unpacked \`extension\` folder${archives.zipPath ? ', `.zip`' : ''}${archives.crxPath ? ', and `.crx`' : ''}). File Explorer has been opened highlighting the \`extension\` folder, and the visual guide tab is open in **${chosenBrowser?.name || 'browser'}**!`,
-        `To finish local import into **${chosenBrowser?.name || 'browser'} 插件中心**: open \`${chosenBrowser?.extensionsUrl || 'chrome://extensions'}\`, enable **开发者模式**, and either **drag the highlighted \`extension\` folder directly into the browser page** OR click **加载已解压的扩展程序** and press **Ctrl+V + Enter** (path is already in clipboard!).`,
-        'Once imported, it permanently stays in the top-right 插件中心列表 (click-and-use on any tab!) and auto-opens its Welcome Setup tab. Remind the user they can also use `/browser` to collaborate on GitHub Issues.'
+        `Local plugin folder is ready at \`${targetExtDir}\` (already copied to clipboard, and File Explorer + visual guide tab have been opened).`,
+        `To finish local import into **${chosenBrowser?.name || 'browser'} 插件中心** (100% reliable method, especially for Quark whose custom UI may ignore folder drag-and-drop): open \`${chosenBrowser?.extensionsUrl || 'chrome://extensions'}\`, enable **开发者模式**, click **加载已解压的扩展程序**, press **Ctrl+V + Enter** in the folder dialog address bar, and click **选择文件夹**!`,
+        'Once imported this one time, it permanently stays in the top-right 插件中心列表 (click-and-use on any tab!) and auto-opens its Welcome Setup tab. Remind the user they can also use `/browser` afterwards to collaborate on GitHub Issues.'
       ]
     }
   };

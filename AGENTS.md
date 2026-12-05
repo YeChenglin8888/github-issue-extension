@@ -7,7 +7,7 @@
 >    This automatically generates **all three local import formats** in `~/.github-issue-triage-agent/` (`extension/` unpacked folder, root-manifest `github-issue-extension.zip`, and `github-issue-extension.crx`), copies the folder path to clipboard, **pops open OS File Explorer highlighting the `extension` folder**, and opens a visual local-import guide tab right inside their chosen browser!
 > 3. **Execute or Guide Local Import Into Extension Center (`插件中心`)**:
 >    - **If you have Desktop GUI / Computer-Use / Browser Extension automation** capable of operating `<browser>://extensions`: open `<chosenBrowser.extensionsUrl>`, toggle on **开发者模式 (Developer mode)**, and locally import `~/.github-issue-triage-agent/extension` directly!
->    - **If your browser tool is sandboxed from internal `chrome://` / `quark://` pages**: guide the user to complete local import in 2 seconds using the windows already popped open on their screen (either **drag the highlighted `extension` folder from File Explorer straight onto the browser extensions page**, OR click **加载已解压的扩展程序** and press **`Ctrl+V` + Enter**), and remind them they can invoke `/browser` afterwards to collaborate on live GitHub Issues!
+>    - **If your browser tool is sandboxed from internal `chrome://` / `quark://` pages** (standard browser security boundary): guide the user to complete the 1-time confirmation using the button method (100% reliable across custom shells like Quark where folder drag-and-drop may be disabled): open `<extensionsUrl>`, turn on **开发者模式**, click **加载已解压的扩展程序**, press **`Ctrl+V` + Enter** in the folder picker address bar, and click **选择文件夹**! Remind them they can invoke `/browser` afterwards to collaborate on live GitHub Issues.
 
 ---
 
