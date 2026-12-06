@@ -10,7 +10,8 @@ import { compressIssueThread } from '../utils/compressor.js';
 import {
   parseGithubUrlContext,
   expandContributorDirectionQuery,
-  rankRepoPathsByQuery
+  rankRepoPathsByQuery,
+  searchRepoFiles
 } from '../utils/github.js';
 import { classifyBrowserByExe } from '../scripts/install.mjs';
 
@@ -105,6 +106,78 @@ test('rankRepoPathsByQuery scores exact filename hits above partial directory ma
   const ranked = rankRepoPathsByQuery(paths, 'cache.js');
   assert.equal(ranked[0]?.path, 'utils/cache.js');
   assert.ok(ranked.some((r) => r.path === 'docs/cache-notes.md'));
+});
+
+test('rankRepoPathsByQuery covers directory-fragment hits, case-insensitivity, and no-match cases', () => {
+  const paths = [
+    'README.md',
+    'docs/pull-request-template.md',
+    'utils/github.js',
+    'docs/github-workflow.md',
+    'sidepanel/sidepanel.css'
+  ];
+
+  // Directory-fragment hit: the query names a directory, not a filename.
+  const dirRanked = rankRepoPathsByQuery(paths, 'sidepanel');
+  assert.equal(dirRanked.length, 1);
+  assert.equal(dirRanked[0]?.path, 'sidepanel/sidepanel.css');
+  assert.ok(dirRanked[0]?.score > 0);
+
+  // A same-name file inside the queried directory outranks one elsewhere.
+  const dirAndFile = rankRepoPathsByQuery(paths, 'utils github');
+  assert.equal(dirAndFile[0]?.path, 'utils/github.js');
+  assert.ok(dirAndFile.some((r) => r.path === 'docs/github-workflow.md'));
+  assert.ok(dirAndFile[0]?.score > dirAndFile.find((r) => r.path === 'docs/github-workflow.md')?.score);
+
+  // Case-insensitive: an upper-cased query and an upper-cased path still hit.
+  assert.deepEqual(rankRepoPathsByQuery(paths, 'GITHUB.JS'), rankRepoPathsByQuery(paths, 'github.js'));
+  const mixedCase = rankRepoPathsByQuery(['Docs/Usage.md', 'utils/other.js'], 'USAGE');
+  assert.equal(mixedCase.length, 1);
+  assert.equal(mixedCase[0]?.path, 'Docs/Usage.md');
+
+  // No-match: unknown tokens, blank queries, and non-array inputs return [].
+  assert.deepEqual(rankRepoPathsByQuery(paths, 'zzzqqx'), []);
+  assert.deepEqual(rankRepoPathsByQuery(paths, '   '), []);
+  assert.deepEqual(rankRepoPathsByQuery(paths, ''), []);
+  assert.deepEqual(rankRepoPathsByQuery('utils/github.js', 'github'), []);
+});
+
+test('searchRepoFiles falls back to token-free git_tree_path_match ranking when no PAT is configured', async () => {
+  const originalFetch = globalThis.fetch;
+  const seenAuthHeaders = [];
+  globalThis.fetch = async (url, options = {}) => {
+    const target = String(url);
+    const auth = options?.headers?.Authorization;
+    seenAuthHeaders.push(auth ?? null);
+    if (target === 'https://api.github.com/repos/unit-test-owner/unit-test-repo') {
+      return { ok: true, json: async () => ({ default_branch: 'develop' }) };
+    }
+    if (target.includes('/git/trees/develop')) {
+      return {
+        ok: true,
+        json: async () => ({
+          tree: [
+            { type: 'tree', path: 'docs' },
+            { type: 'blob', path: 'docs/cache-notes.md' },
+            { type: 'blob', path: 'utils/cache.js' }
+          ]
+        })
+      };
+    }
+    return { ok: false, json: async () => ({}) };
+  };
+
+  try {
+    const result = await searchRepoFiles('unit-test-owner', 'unit-test-repo', 'cache.js', '');
+    assert.equal(result.strategy, 'git_tree_path_match');
+    assert.ok(Array.isArray(result.matches));
+    assert.equal(result.matches[0]?.path, 'utils/cache.js');
+    assert.ok(result.matches[0]?.url?.endsWith('/blob/develop/utils/cache.js'));
+    assert.ok(result.matches.some((m) => m.path === 'docs/cache-notes.md'));
+    assert.ok(seenAuthHeaders.every((h) => h === null), 'token-free lookups must not send an Authorization header');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
 
 test('classifyBrowserByExe maps Chromium browsers accurately and rejects non-Chromium', () => {
