@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// scripts/setup.mjs — Alias entrypoint delegating to autonomous installer (scripts/install.mjs)
-// Ensures any AI Agent calling `node scripts/setup.mjs` triggers permanent install + live browser load.
+// scripts/setup.mjs — Alias entrypoint delegating to scripts/install.mjs
+// Ensures any AI Agent calling `node scripts/setup.mjs` triggers browser detection & permanent folder preparation.
 
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "GitHub Issue Triage Agent",
   "version": "1.0.0",
-  "description": "面向仓库维护者与开源贡献者双视角的 GitHub Issue 自主调查、查重定位与回复辅助浏览器插件。",
+  "description": "面向仓库维护者分诊查重与开源贡献者按方向找 PR、防撞车及源码定位的双视角 GitHub Issue Agent 浏览器插件。",
   "permissions": [
     "storage",
     "tabs",
@@ -17,6 +17,7 @@
   "host_permissions": [
     "https://github.com/*",
     "https://api.github.com/*",
+    "https://raw.githubusercontent.com/*",
     "https://generativelanguage.googleapis.com/*",
     "https://api.openai.com/*",
     "https://api.deepseek.com/*",

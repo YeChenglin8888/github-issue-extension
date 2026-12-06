@@ -54,5 +54,7 @@ npm run pack                    # Package clean dist/github-issue-extension.zip
 
 | Persona (`role`) | Target User | Core Capabilities |
 | :--- | :--- | :--- |
-| **`maintainer`** | Repository Maintainers | Completeness check (`0–100`), verified duplicate/PR search (`get_issue_or_pr_detail`), stack-trace file localization + recent commit regression hints, real repo labels + `CODEOWNERS` assignees, reply drafts, and 1-click Markdown triage brief export. |
-| **`contributor`** | Open-Source Contributors | Competing PR & assignee collision check, difficulty & scope estimate, exact file/line modification blueprint, local test/PR rules (`CONTRIBUTING.md` + `package.json`), professional claim drafts, and **1-click "Copy Fix Prompt for AI Coding Agent"** handoff! |
+| **`maintainer`** | Repository Maintainers | Auto-detects active Issue tab (manual fallback when not on an issue), completeness check (`0–100`), verified duplicate/PR search (`get_issue_or_pr_detail`), stack-trace file localization + recent commit regression hints, real repo labels + `CODEOWNERS` assignees, reply drafts, and 1-click Markdown triage brief export. |
+| **`contributor`** | Open-Source Contributors | **Direction-based PR Opportunity Discovery Radar** (find unassigned open issues by topic/language/difficulty without knowing an issue URL), competing PR & assignee collision check, exact file/line modification blueprint, local test/PR rules (`CONTRIBUTING.md` + `package.json`), professional claim drafts, and **1-click "Copy Fix Prompt for AI Coding Agent"** handoff! |
+
+> **Live Self-Hosted Test Suite**: Issues `#1` through `#6` on `https://github.com/YeChenglin8888/github-issue-extension/issues` cover beginner enhancements, cache eviction bugs, Claude API feature scope, incomplete bug reports, unit test contributions, and duplicate issue verification.

@@ -1,12 +1,19 @@
 // background.js
 
-import { getSettings, testLLMConnection, DEFAULT_SETTINGS } from './agent/llmClient.js';
+import { getSettings, testLLMConnection, invokeAgentStep, createConversationState, DEFAULT_SETTINGS } from './agent/llmClient.js';
 import {
   runIssueTriageAgent,
   runSidePanelChatTurn,
   runBatchListTriage
 } from './agent/runtime.js';
-import { applyIssueLabels, assignIssueUsers } from './utils/github.js';
+import {
+  applyIssueLabels,
+  assignIssueUsers,
+  parseGithubUrlContext,
+  fetchIssuePayloadWithFallback,
+  discoverContributableIssues,
+  expandContributorDirectionQuery
+} from './utils/github.js';
 import {
   getTriageSession,
   saveTriageSession,
@@ -15,6 +22,32 @@ import {
   saveCachedListTriage,
   clearAllTriageCache
 } from './utils/cache.js';
+
+const LAST_GITHUB_TAB_KEY = 'last_active_github_tab_v1';
+
+function getSessionStore() {
+  return chrome.storage?.session || chrome.storage.local;
+}
+
+async function recordGithubTabIfValid(tab) {
+  if (!tab?.url) return;
+  const parsed = parseGithubUrlContext(tab.url);
+  if (!parsed) return;
+  try {
+    await getSessionStore().set({
+      [LAST_GITHUB_TAB_KEY]: {
+        tabId: tab.id || null,
+        windowId: tab.windowId || null,
+        url: tab.url,
+        title: tab.title || '',
+        parsed,
+        updatedAt: Date.now()
+      }
+    });
+  } catch {
+    // Ignore transient storage errors
+  }
+}
 
 async function configureSidePanel() {
   try {
@@ -28,18 +61,41 @@ async function configureSidePanel() {
 
 configureSidePanel();
 
+// Track most recently focused GitHub Issue / Repo tab (persisted in chrome.storage.session per MV3 rules)
+chrome.tabs?.onActivated?.addListener(async ({ tabId }) => {
+  try {
+    const tab = await chrome.tabs.get(tabId);
+    await recordGithubTabIfValid(tab);
+  } catch {
+    // Tab may have closed
+  }
+});
+
+chrome.tabs?.onUpdated?.addListener(async (_tabId, changeInfo, tab) => {
+  if (changeInfo.status === 'complete' || changeInfo.url) {
+    await recordGithubTabIfValid(tab);
+  }
+});
+
 // Fallback for customized Chromium browsers (e.g. Quark) if sidePanel click behavior is unsupported
 if (chrome.action?.onClicked) {
   chrome.action.onClicked.addListener(async (tab) => {
+    await recordGithubTabIfValid(tab);
     try {
       if (chrome.sidePanel?.open && tab?.windowId) {
         await chrome.sidePanel.open({ windowId: tab.windowId });
         return;
       }
     } catch {
-      // Fall through to standalone workspace tab
+      // Fall through to standalone workspace tab with explicit source tab context
     }
-    await chrome.tabs.create({ url: chrome.runtime.getURL('sidepanel/sidepanel.html') });
+    const params = new URLSearchParams();
+    if (tab?.id) params.set('sourceTabId', String(tab.id));
+    if (tab?.url) params.set('sourceUrl', tab.url);
+    const qs = params.toString();
+    await chrome.tabs.create({
+      url: chrome.runtime.getURL(`sidepanel/sidepanel.html${qs ? `?${qs}` : ''}`)
+    });
   });
 }
 
@@ -55,6 +111,7 @@ chrome.runtime.onInstalled.addListener(async (details) => {
 chrome.commands.onCommand.addListener(async (command) => {
   if (command === 'open-side-panel') {
     const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    await recordGithubTabIfValid(tab);
     if (tab?.windowId) {
       await chrome.sidePanel.open({ windowId: tab.windowId }).catch(() => {});
     }
@@ -233,6 +290,30 @@ function hasUsableAuth(s) {
   return isLocal || Boolean(s.apiKey?.trim());
 }
 
+async function translateCustomChineseDirectionIfNeeded(direction, settings) {
+  const raw = String(direction || '').trim();
+  if (!raw || !/[\u4e00-\u9fa5]/.test(raw)) return '';
+  const localExpanded = expandContributorDirectionQuery(raw);
+  if (localExpanded.matchedLabels.length > 0) return '';
+  if (!hasUsableAuth(settings)) return '';
+
+  try {
+    const conv = createConversationState(`Convert this developer interest into 2-4 concise English GitHub issue search keywords joined by OR (output ONLY the query string, e.g. "(state OR form OR validation)", no markdown):\n${raw}`);
+    const res = await invokeAgentStep({
+      systemPrompt: 'You translate developer topic descriptions into concise English GitHub search keyword clauses.',
+      conversation: conv,
+      tools: [],
+      allowTools: false,
+      expectJson: false,
+      settings
+    });
+    const out = (res.text || '').replace(/[\r\n`]+/g, ' ').trim();
+    return out.length > 1 && out.length <= 80 ? out : '';
+  } catch {
+    return '';
+  }
+}
+
 // Standard request/response actions
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   (async () => {
@@ -256,6 +337,35 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               language: s.language
             }
           });
+          break;
+        }
+        case 'getLastGithubTab': {
+          const stored = await getSessionStore().get(LAST_GITHUB_TAB_KEY);
+          sendResponse({ ok: true, lastTab: stored?.[LAST_GITHUB_TAB_KEY] || null });
+          break;
+        }
+        case 'fetchIssuePayload': {
+          const { owner, repo, number, fallbackTitle = '' } = request.payload || {};
+          const s = await getSettings();
+          const issuePayload = await fetchIssuePayloadWithFallback(
+            owner,
+            repo,
+            number,
+            s.githubToken,
+            fallbackTitle
+          );
+          sendResponse({ ok: Boolean(issuePayload), issuePayload });
+          break;
+        }
+        case 'discoverIssues': {
+          const s = await getSettings();
+          const params = request.payload || {};
+          const extraKeywords = await translateCustomChineseDirectionIfNeeded(params.direction, s);
+          const discovery = await discoverContributableIssues(
+            { ...params, extraKeywords },
+            s.githubToken
+          );
+          sendResponse({ ok: true, ...discovery });
           break;
         }
         case 'saveQuickSetup': {
@@ -327,6 +437,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         case 'openSidePanel': {
           const tabId = sender?.tab?.id;
           const windowId = sender?.tab?.windowId;
+          if (sender?.tab) await recordGithubTabIfValid(sender.tab);
           try {
             if (tabId) {
               await chrome.sidePanel.open({ tabId });

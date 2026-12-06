@@ -7,6 +7,11 @@ import { extractJsonObject } from '../agent/llmClient.js';
 import { buildTriageAgentSystemPrompt, buildBatchListSystemPrompt } from '../agent/prompts.js';
 import { formatToolArgsSummary } from '../agent/tools.js';
 import { compressIssueThread } from '../utils/compressor.js';
+import {
+  parseGithubUrlContext,
+  expandContributorDirectionQuery,
+  rankRepoPathsByQuery
+} from '../utils/github.js';
 import { classifyBrowserByExe } from '../scripts/install.mjs';
 
 test('extractJsonObject parses plain, fenced, and noisy-wrapped JSON', () => {
@@ -58,6 +63,48 @@ test('Dual-persona prompt builders separate Maintainer vs Contributor schemas & 
 
   const listContrib = buildBatchListSystemPrompt({ language: 'zh' }, [], 'contributor');
   assert.ok(listContrib.includes('Contribution Opportunity Radar'));
+});
+
+test('parseGithubUrlContext distinguishes exact Issue pages, Repo pages, and non-repo routes', () => {
+  const detail = parseGithubUrlContext('https://github.com/YeChenglin8888/github-issue-extension/issues/2#issuecomment-1');
+  assert.equal(detail?.kind, 'issue_detail');
+  assert.equal(detail?.owner, 'YeChenglin8888');
+  assert.equal(detail?.repo, 'github-issue-extension');
+  assert.equal(detail?.number, 2);
+
+  const repoList = parseGithubUrlContext('https://github.com/vitejs/vite/issues?q=is%3Aopen');
+  assert.equal(repoList?.kind, 'repo_context');
+  assert.equal(repoList?.owner, 'vitejs');
+  assert.equal(repoList?.repo, 'vite');
+  assert.equal(repoList?.subpage, 'issues');
+
+  assert.equal(parseGithubUrlContext('https://github.com/settings/profile'), null);
+  assert.equal(parseGithubUrlContext('https://example.com/foo/bar/issues/1'), null);
+});
+
+test('expandContributorDirectionQuery maps natural Chinese directions to high-recall English clauses', () => {
+  const extDir = expandContributorDirectionQuery('我想做浏览器插件方向的可以做的PR');
+  assert.ok(extDir.matchedLabels.includes('浏览器扩展'));
+  assert.ok(extDir.queryFragment.includes('manifest v3'));
+
+  const agentDir = expandContributorDirectionQuery('AI Agent 大模型');
+  assert.ok(agentDir.matchedLabels.includes('AI Agent / LLM'));
+  assert.ok(agentDir.queryFragment.includes('mcp'));
+
+  const specificLib = expandContributorDirectionQuery('anthropic claude messages');
+  assert.ok(specificLib.queryFragment.includes('anthropic'));
+});
+
+test('rankRepoPathsByQuery scores exact filename hits above partial directory matches', () => {
+  const paths = [
+    'docs/cache-notes.md',
+    'utils/cache.js',
+    'sidepanel/sidepanel.js',
+    'agent/llmClient.js'
+  ];
+  const ranked = rankRepoPathsByQuery(paths, 'cache.js');
+  assert.equal(ranked[0]?.path, 'utils/cache.js');
+  assert.ok(ranked.some((r) => r.path === 'docs/cache-notes.md'));
 });
 
 test('classifyBrowserByExe maps Chromium browsers accurately and rejects non-Chromium', () => {

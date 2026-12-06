@@ -126,10 +126,14 @@
     const titleEl =
       document.querySelector('[data-testid="issue-title"]') ||
       document.querySelector('.gh-header-title .js-issue-title') ||
-      document.querySelector('h1 bdi');
+      document.querySelector('bdi.markdown-title') ||
+      document.querySelector('h1 bdi') ||
+      document.querySelector('main h1');
 
-    if (!titleEl) return null;
-    const title = titleEl.innerText.trim();
+    let title = titleEl ? titleEl.innerText.replace(/\s*#\d+\s*$/, '').trim() : '';
+    if (!title && document.title) {
+      title = document.title.replace(/\s*·\s*Issue\s*#\d+.*$/i, '').trim();
+    }
     if (!title) return null;
 
     const comments = [];
@@ -137,7 +141,7 @@
 
     const containers = Array.from(
       document.querySelectorAll(
-        '.timeline-comment, [data-testid="issue-body"], [data-testid="comment-viewer-outer-box"]'
+        '.timeline-comment, [data-testid="issue-body"], [data-testid="comment-viewer-outer-box"], [data-testid="markdown-body"]'
       )
     );
 

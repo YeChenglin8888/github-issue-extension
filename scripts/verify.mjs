@@ -72,10 +72,18 @@ async function main() {
 
   // 4. ESM import graph & Dual-Persona prompt/compressor smoke test
   globalThis.chrome = {
-    storage: { local: { get: async () => ({}), set: async () => {} }, sync: { get: async (d) => d, set: async () => {} } },
+    storage: {
+      local: { get: async () => ({}), set: async () => {} },
+      session: { get: async () => ({}), set: async () => {} },
+      sync: { get: async (d) => d, set: async () => {} }
+    },
     sidePanel: { setPanelBehavior: async () => {} },
     action: { onClicked: { addListener: () => {} } },
-    tabs: { create: async () => ({}) },
+    tabs: {
+      create: async () => ({}),
+      onActivated: { addListener: () => {} },
+      onUpdated: { addListener: () => {} }
+    },
     runtime: {
       getURL: (p) => `chrome-extension://test/${p}`,
       onInstalled: { addListener: () => {} },

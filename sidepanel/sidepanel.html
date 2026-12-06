@@ -10,72 +10,248 @@
   <div class="app">
     <header class="topbar">
       <div class="topbar-title">
-        <span id="statusDot" class="dot"></span>
-        <span class="brand">Workspace</span>
-        <span id="repoBadge" class="badge">点开即用</span>
+        <span id="statusDot" class="dot" aria-hidden="true"></span>
+        <span class="brand">Issue Agent</span>
+        <span id="repoBadge" class="badge">自动识别中</span>
       </div>
       <div class="topbar-actions">
-        <div class="role-seg">
-          <button id="roleMaintBtn" class="active" title="以仓库维护者视角工作">维护者</button>
-          <button id="roleContribBtn" title="以开源贡献者视角评估与认领">贡献者</button>
+        <div class="role-seg" role="group" aria-label="工作视角切换">
+          <button type="button" id="roleMaintBtn" class="active" title="以仓库维护者视角分诊、查重与回复">维护者</button>
+          <button type="button" id="roleContribBtn" title="以开源贡献者视角按方向找 PR、查撞车与看改点">贡献者</button>
         </div>
-        <button id="triageBtn" class="ghost-btn" title="按当前视角运行深度调查" disabled>深度调查</button>
-        <button id="settingsBtn" class="ghost-btn" title="打开完整设置">设置</button>
+        <button type="button" id="triageBtn" class="ghost-btn" title="按当前视角运行深度调查" disabled>深度调查</button>
+        <button type="button" id="settingsBtn" class="ghost-btn" title="打开完整设置">设置</button>
       </div>
     </header>
 
-    <section id="quickSetupCard" class="quick-setup hidden">
-      <div class="setup-title">首次使用 · 30 秒极速配置</div>
-      <div class="setup-row">
-        <select id="quickPreset">
-          <option value="deepseek">DeepSeek (推荐)</option>
-          <option value="openai">OpenAI</option>
-          <option value="gemini">Google Gemini</option>
-          <option value="qwen">通义千问</option>
-          <option value="siliconflow">硅基流动</option>
-          <option value="ollama">本地 Ollama (免Key)</option>
-        </select>
-        <input type="password" id="quickKey" placeholder="粘贴 API Key..." autocomplete="off" />
+    <section id="quickSetupCard" class="quick-setup hidden" aria-label="模型快速配置">
+      <div class="setup-head">
+        <span class="setup-title">首次使用 · 30 秒配置模型密钥</span>
+        <span class="hint">按方向浏览 PR 免填 Key；深度分析需配置</span>
       </div>
-      <button id="quickSaveBtn" class="primary-block-btn">保存并启用 Agent</button>
+      <form id="quickSetupForm" class="setup-form">
+        <div class="setup-row">
+          <label for="quickPreset" class="visually-hidden">模型服务商预设</label>
+          <select id="quickPreset" name="preset">
+            <option value="deepseek">DeepSeek (推荐)</option>
+            <option value="openai">OpenAI</option>
+            <option value="gemini">Google Gemini</option>
+            <option value="qwen">通义千问</option>
+            <option value="siliconflow">硅基流动</option>
+            <option value="ollama">本地 Ollama (免Key)</option>
+          </select>
+          <label for="quickKey" class="visually-hidden">API Key</label>
+          <input type="password" id="quickKey" name="apiKey" placeholder="粘贴 API Key..." autocomplete="off" />
+        </div>
+        <button type="submit" id="quickSaveBtn" class="primary-block-btn">保存并启用 Agent</button>
+      </form>
     </section>
 
-    <section id="contextCard" class="context-strip hidden">
+    <!-- Auto-detected Issue Context Header -->
+    <section id="contextCard" class="context-strip hidden" aria-live="polite">
+      <div class="context-meta-row">
+        <span id="autoDetectBadge" class="detect-pill">已自动识别当前 Issue</span>
+        <div class="context-actions">
+          <button type="button" id="openDiscoveryBtn" class="micro-btn hidden" title="不知道做什么单？按技术方向探索可做 PR">找可做 PR</button>
+          <button type="button" id="toggleManualSwitchBtn" class="micro-btn" aria-expanded="false" aria-controls="inlineSwitchBox">切换 Issue</button>
+        </div>
+      </div>
+      <div id="inlineSwitchBox" class="inline-switch hidden">
+        <form id="inlineSwitchForm" class="setup-row">
+          <label for="inlineJumpInput" class="visually-hidden">跳转到指定 Issue</label>
+          <input
+            type="text"
+            id="inlineJumpInput"
+            name="targetIssue"
+            placeholder="输入链接或 owner/repo#编号..."
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+          />
+          <button type="submit" class="ghost-btn">跳转</button>
+        </form>
+      </div>
       <div id="issueTitle" class="issue-title"></div>
       <div id="verdictRow" class="verdict-row"></div>
     </section>
 
+    <!-- Main Dynamic Workspace Stream -->
     <main id="chatStream" class="stream">
-      <div id="emptyState" class="empty-state">
-        <div class="empty-title">GitHub Issue Triage Agent</div>
-        <p class="empty-desc">输入任意 GitHub Issue 链接或简写（如 <code>vitejs/vite#100</code>）立即跳转分析，或点击下方示例直接体验：</p>
-        <div id="quickNavBox" class="quick-nav">
-          <div class="setup-row">
-            <input type="text" id="issueJumpInput" placeholder="https://github.com/owner/repo/issues/123" />
-            <button id="issueJumpBtn" class="ghost-btn">跳转分析</button>
+      <!-- View A: Contributor PR Opportunity Discovery Radar -->
+      <section id="contributorDiscoveryView" class="discovery-panel hidden" aria-labelledby="discoveryHeading">
+        <div class="panel-intro">
+          <div class="panel-intro-top">
+            <h2 id="discoveryHeading" class="panel-title">开源贡献寻宝台 · 找可做的 PR</h2>
+            <button type="button" id="backToCurrentIssueBtn" class="micro-btn hidden">返回当前 Issue</button>
           </div>
-          <div class="demo-Row">
-            <button class="chip demo-chip" data-url="https://github.com/facebook/react/issues/1">示例: React #1</button>
-            <button class="chip demo-chip" data-url="https://github.com/vitejs/vite/issues/100">示例: Vite #100</button>
-            <button class="chip demo-chip" data-url="https://github.com/microsoft/vscode/issues/100">示例: VSCode #100</button>
+          <p class="panel-desc">不知道具体 Issue 地址也没关系——输入你想练手或贡献的技术方向，自动筛选<strong>未指派、活跃维护、低撞车风险</strong>的真实候选单。</p>
+        </div>
+
+        <search class="discovery-search">
+          <form id="discoveryForm" class="discovery-form">
+            <div class="field-block">
+              <label for="directionInput" class="field-label">想做的方向 / 关键词</label>
+              <div class="setup-row">
+                <input
+                  type="search"
+                  id="directionInput"
+                  name="direction"
+                  placeholder="如：AI Agent、浏览器插件、前端组件、缓存优化、单测..."
+                  enterkeyhint="search"
+                />
+                <button type="submit" id="discoverySearchBtn" class="primary-btn">找可做 PR</button>
+              </div>
+            </div>
+
+            <div class="direction-presets" role="group" aria-label="热门贡献方向快捷选择">
+              <button type="button" class="chip dir-chip" data-dir="AI Agent" data-scope="">AI Agent / LLM</button>
+              <button type="button" class="chip dir-chip" data-dir="浏览器插件" data-scope="">浏览器扩展</button>
+              <button type="button" class="chip dir-chip" data-dir="前端 UI 组件" data-scope="">前端 UI / 组件</button>
+              <button type="button" class="chip dir-chip" data-dir="CLI 命令行" data-scope="">CLI 工具</button>
+              <button type="button" class="chip dir-chip" data-dir="性能与缓存" data-scope="">性能与缓存</button>
+              <button type="button" class="chip dir-chip" data-dir="单元测试与文档" data-scope="">单测与文档</button>
+              <button type="button" class="chip dir-chip chip-accent" data-dir="" data-scope="YeChenglin8888/github-issue-extension" data-diff="any">本项目测试题库 (6)</button>
+            </div>
+
+            <div class="filter-grid">
+              <div class="field-block">
+                <label for="langSelect" class="field-label">技术栈语言</label>
+                <select id="langSelect" name="language">
+                  <option value="">不限语言</option>
+                  <option value="JavaScript">JavaScript</option>
+                  <option value="TypeScript">TypeScript</option>
+                  <option value="Python">Python</option>
+                  <option value="Go">Go</option>
+                  <option value="Rust">Rust</option>
+                  <option value="Java">Java</option>
+                </select>
+              </div>
+              <div class="field-block">
+                <label for="diffSelect" class="field-label">切入门槛</label>
+                <select id="diffSelect" name="difficulty">
+                  <option value="beginner">新手友好 (good first issue)</option>
+                  <option value="help_wanted">社区招募 (help wanted)</option>
+                  <option value="bug">边界 Bug 修复</option>
+                  <option value="any">全部未指派 Open Issue</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field-block">
+              <div class="scope-label-row">
+                <label for="repoScopeInput" class="field-label">限定仓库（可选，留空搜全网活跃开源库）</label>
+                <button type="button" id="useCurrentRepoBtn" class="text-link-btn hidden"></button>
+              </div>
+              <input
+                type="text"
+                id="repoScopeInput"
+                name="repoScope"
+                placeholder="留空搜全网，或填 owner/repo（如 vitejs/vite）"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+            </div>
+          </form>
+        </search>
+
+        <div id="discoveryStatus" class="discovery-status" role="status" aria-live="polite"></div>
+        <div id="discoveryResults" class="discovery-results"></div>
+
+        <details id="contribManualDetails" class="secondary-disclosure">
+          <summary>已有明确目标？手动输入 Issue 地址或切换已打开标签页</summary>
+          <div class="disclosure-body">
+            <div id="contribOpenTabsBox" class="open-tabs-box hidden"></div>
+            <form id="contribJumpForm" class="setup-row">
+              <label for="contribJumpInput" class="visually-hidden">Issue 链接或简写</label>
+              <input
+                type="text"
+                id="contribJumpInput"
+                name="issueUrl"
+                placeholder="https://github.com/owner/repo/issues/1 或 owner/repo#1"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+              <button type="submit" class="ghost-btn">直达评估</button>
+            </form>
+          </div>
+        </details>
+      </section>
+
+      <!-- View B: Maintainer Fallback when no Issue page is auto-detected -->
+      <section id="maintainerFallbackView" class="fallback-panel hidden" aria-labelledby="fallbackHeading">
+        <div class="fallback-banner">
+          <div id="fallbackHeading" class="empty-title">未检测到当前打开的 Issue 详情页</div>
+          <p id="fallbackDesc" class="empty-desc">当你打开任意 GitHub Issue 页面时插件会自动识别绑定；当前页面不是具体 Issue，你可以直接选择下方已打开标签页、本项目测试单，或手动输入地址：</p>
+        </div>
+
+        <div id="maintOpenTabsBox" class="open-tabs-box hidden"></div>
+
+        <div id="detectedRepoBox" class="repo-quick-box hidden">
+          <div class="repo-quick-head">
+            <span id="detectedRepoLabel" class="mono"></span>
+            <button type="button" id="loadRepoIssuesBtn" class="ghost-btn">列出本仓待处理 Issue</button>
+          </div>
+          <div id="detectedRepoIssues" class="discovery-results"></div>
+        </div>
+
+        <search class="manual-jump-card">
+          <form id="issueJumpForm" class="discovery-form">
+            <label for="issueJumpInput" class="field-label">手动输入 GitHub Issue 链接或简写</label>
+            <div class="setup-row">
+              <input
+                type="text"
+                id="issueJumpInput"
+                name="issueUrl"
+                placeholder="https://github.com/owner/repo/issues/1 或 owner/repo#1"
+                autocorrect="off"
+                autocapitalize="none"
+                spellcheck="false"
+              />
+              <button type="submit" id="issueJumpBtn" class="primary-btn">跳转分诊</button>
+            </div>
+          </form>
+        </search>
+
+        <div class="test-suite-card">
+          <div class="field-label">本项目真实测试 Issue（点击即跳过去实测各分诊场景）</div>
+          <div class="demo-list">
+            <button type="button" class="demo-item demo-chip" data-url="https://github.com/YeChenglin8888/github-issue-extension/issues/1">
+              <span class="badge badge-green">#1 新手友好</span>
+              <span class="demo-item-title">支持将分诊简报与修改蓝图一键下载为本地 .md 文件</span>
+            </button>
+            <button type="button" class="demo-item demo-chip" data-url="https://github.com/YeChenglin8888/github-issue-extension/issues/2">
+              <span class="badge badge-blue">#2 源码定位</span>
+              <span class="demo-item-title">utils/cache.js 缓存缺少 TTL 过期与容量上限淘汰机制</span>
+            </button>
+            <button type="button" class="demo-item demo-chip" data-url="https://github.com/YeChenglin8888/github-issue-extension/issues/4">
+              <span class="badge badge-red">#4 缺复现追问</span>
+              <span class="demo-item-title">点击开始分析偶尔一直转圈出不来结果（测试残缺单分诊）</span>
+            </button>
+            <button type="button" class="demo-item demo-chip" data-url="https://github.com/YeChenglin8888/github-issue-extension/issues/6">
+              <span class="badge">#6 查重核验</span>
+              <span class="demo-item-title">建议增加导出分析结果为本地 Markdown 文档的功能（与 #1 重复）</span>
+            </button>
           </div>
         </div>
-      </div>
+      </section>
     </main>
 
     <div id="promptChips" class="prompt-chips hidden"></div>
 
-    <footer class="composer-wrap">
+    <footer id="composerFooter" class="composer-wrap">
       <div class="composer">
+        <label for="chatInput" class="visually-hidden">向当前 Issue Agent 提问</label>
         <textarea
           id="chatInput"
           rows="1"
-          placeholder="打开或跳转至任意 GitHub Issue 后即可在此多轮提问..."
+          placeholder="打开或选择任意 GitHub Issue 后即可在此多轮深挖代码与方案..."
           disabled
         ></textarea>
         <div class="composer-bar">
-          <span id="composerHint" class="hint">Enter 发送 · Shift+Enter 换行</span>
-          <button id="sendBtn" class="send-btn" disabled>发送</button>
+          <span id="composerHint" class="hint" role="status" aria-live="polite">Enter 发送 · Shift+Enter 换行</span>
+          <button type="button" id="sendBtn" class="send-btn" disabled>发送</button>
         </div>
       </div>
     </footer>
