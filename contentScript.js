@@ -20,6 +20,68 @@
   let mountedRouteKey = null;
   let activePort = null;
   let currentPanelSync = null;
+  let themeObserverCleanup = null;
+
+  function formatCodingAgentPrompt(route, title, session) {
+    const report = session?.report || {};
+    const isContrib = (report.persona || session?.role) === 'contributor';
+    const issueUrl = `https://github.com/${route.owner}/${route.repo}/issues/${route.number}`;
+
+    if (isContrib) {
+      const fit = report.contribution_fit || {};
+      const plan = report.implementation_plan || {};
+      const files = (plan.target_files || [])
+        .map((f) => `- \`${f.path}\`${f.lines ? ` (${f.lines})` : ''}${f.note ? `: ${f.note}` : ''}`)
+        .join('\n');
+      const tests = (plan.verification_steps || []).map((s) => `- ${s}`).join('\n');
+      const rules = (plan.repo_conventions || []).map((c) => `- ${c}`).join('\n');
+
+      return [
+        `请帮我修复/实现开源仓库 ${route.owner}/${route.repo} 的 Issue #${route.number}: ${title}`,
+        `Issue 链接: ${issueUrl}`,
+        ``,
+        `## 问题摘要`,
+        report.summary || '',
+        ``,
+        `## 难度与改动评估`,
+        `- 结论: ${fit.verdict_label || fit.verdict || ''} (${fit.difficulty || ''})`,
+        fit.estimated_scope ? `- 预计改动范围: ${fit.estimated_scope}` : '',
+        ``,
+        `## 修改方案与目标源码落点`,
+        plan.fix_strategy || '',
+        files || '- (请检索相关模块)',
+        ``,
+        tests ? `## 本地验证与测试步骤\n${tests}\n` : '',
+        rules ? `## 仓库 PR 规范\n${rules}` : ''
+      ]
+        .filter(Boolean)
+        .join('\n');
+    }
+
+    const triage = report.triage || {};
+    const insights = report.code_insights || {};
+    const files = (insights.suspected_files || [])
+      .map((f) => `- \`${f.path}\`${f.lines ? ` (${f.lines})` : ''}${f.note ? `: ${f.note}` : ''}`)
+      .join('\n');
+
+    return [
+      `# Issue 分诊简报 — ${route.owner}/${route.repo}#${route.number}`,
+      `- **标题**: ${title}`,
+      `- **链接**: ${issueUrl}`,
+      `- **优先级与建议动作**: ${triage.priority || 'P2'} · ${triage.action_label || triage.recommended_action || ''}`,
+      (triage.suggested_labels || []).length ? `- **推荐标签**: ${triage.suggested_labels.join(', ')}` : '',
+      ``,
+      `## 核心摘要`,
+      report.summary || '',
+      ``,
+      `## 根因定位与可疑文件`,
+      insights.root_cause_hypothesis || '',
+      insights.suspected_regression ? `- **疑似回归线索**: ${insights.suspected_regression}` : '',
+      files
+    ]
+      .filter(Boolean)
+      .join('\n');
+  }
 
   function parseRoute(pathname = window.location.pathname) {
     const detailMatch = pathname.match(ISSUE_DETAIL_RE);
@@ -548,6 +610,22 @@
     styleEl.textContent = buildMinimalistStyles(isDarkTheme());
     shadow.appendChild(styleEl);
 
+    // Live sync with GitHub dark/light theme switches without page reload
+    const refreshTheme = () => {
+      styleEl.textContent = buildMinimalistStyles(isDarkTheme());
+    };
+    const htmlAttrObserver = new MutationObserver(refreshTheme);
+    htmlAttrObserver.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['data-color-mode', 'data-light-theme', 'data-dark-theme']
+    });
+    const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+    mq?.addEventListener?.('change', refreshTheme);
+    themeObserverCleanup = () => {
+      htmlAttrObserver.disconnect();
+      mq?.removeEventListener?.('change', refreshTheme);
+    };
+
     const shell = el('div', 'shell');
     const topbar = el('div', 'topbar');
     const left = el('div', 'topbar-left');
@@ -597,12 +675,25 @@
     fastBtn.addEventListener('click', () => setModeUI('fast'));
     modeSeg.append(deepBtn, fastBtn);
 
+    const exportBtn = el('button', 'btn', '复制简报');
+    exportBtn.style.display = 'none';
     const copilotBtn = el('button', 'btn', '侧边工作台');
     const runBtn = el('button', 'btn', '重跑');
     const foldBtn = el('button', 'btn', '收起');
     const topToast = el('span', 'toast');
-    right.append(topToast, roleSeg, modeSeg, copilotBtn, runBtn, foldBtn);
+    right.append(topToast, roleSeg, modeSeg, exportBtn, copilotBtn, runBtn, foldBtn);
     topbar.append(left, right);
+
+    let lastRenderedSession = null;
+    exportBtn.addEventListener('click', async () => {
+      if (!lastRenderedSession?.report) return;
+      const parsed = extractStructuredIssue();
+      const md = formatCodingAgentPrompt(route, parsed?.title || `Issue #${route.number}`, lastRenderedSession);
+      await navigator.clipboard.writeText(md);
+      const origText = exportBtn.textContent;
+      exportBtn.textContent = '已复制 ✓';
+      setTimeout(() => (exportBtn.textContent = origText), 1500);
+    });
 
     const content = el('div', 'content');
     shell.append(topbar, content);
@@ -1102,10 +1193,13 @@
       const report = session?.report || {};
       const trace = Array.isArray(session?.trace) ? session.trace : [];
       const persona = report.persona || session?.role || selectedRole;
+      lastRenderedSession = session;
 
       dot.className = 'dot ready';
       runBtn.disabled = false;
       runBtn.textContent = '重跑';
+      exportBtn.style.display = 'inline-block';
+      exportBtn.textContent = persona === 'contributor' ? '复制给 AI 修复' : '导出分诊简报';
       content.replaceChildren();
 
       const traceUI = renderTraceDrawer(trace, null, false);
@@ -1462,6 +1556,10 @@
     if (activePort) {
       activePort.disconnect();
       activePort = null;
+    }
+    if (themeObserverCleanup) {
+      themeObserverCleanup();
+      themeObserverCleanup = null;
     }
     currentPanelSync = null;
     document.querySelectorAll(`[${HOST_ATTR}], [${LIST_BAR_ATTR}]`).forEach((n) => n.remove());

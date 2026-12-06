@@ -1,4 +1,4 @@
-name: Verify & Package Extension
+name: Verify, Test & Package Extension
 
 on:
   push:
@@ -22,11 +22,14 @@ jobs:
         with:
           node-version: '20'
 
+      - name: Run unit tests
+        run: npm test
+
       - name: Run deterministic verification
-        run: node scripts/verify.mjs
+        run: npm run verify
 
       - name: Package extension zip
-        run: node scripts/pack.mjs
+        run: npm run pack
 
       - name: Upload unpack-ready extension artifact
         uses: actions/upload-artifact@v4

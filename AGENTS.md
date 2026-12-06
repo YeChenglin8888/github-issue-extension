@@ -1,56 +1,58 @@
-# AGENTS.md — Local Extension Import Protocol for AI Agents
+# AGENTS.md — Realistic Preparation & User Self-Import Guide for AI Agents
 
-> **DIRECTIVES FOR ALL AI AGENTS (Antigravity, Claude Code, Cursor, Codex, OpenClaw, Devin):**
-> When a user asks you to install this extension (`帮我安装...` / `本地导入这个插件`):
-> 1. **Ask Which Browser First (NEVER Assume Chrome!)**: Run `node scripts/install.mjs --detect-browsers --json` to scan all installed Chromium browsers on the host (`夸克 Quark`, `Edge`, `Chrome`, `豆包 Doubao`, `Brave`, `Vivaldi`, `Arc`, etc.) and **ask the host user which browser they want to import the plugin into**.
-> 2. **Prepare Permanent Local Import Artifacts & Open Local Import UI**: Never leave files in temporary `scratch` folders! Once the user picks a browser, run `node scripts/install.mjs --browser <chosen_id_or_exe_path> --json`.
->    This automatically generates **all three local import formats** in `~/.github-issue-triage-agent/` (`extension/` unpacked folder, root-manifest `github-issue-extension.zip`, and `github-issue-extension.crx`), copies the folder path to clipboard, **pops open OS File Explorer highlighting the `extension` folder**, and opens a visual local-import guide tab right inside their chosen browser!
-> 3. **Execute or Guide Local Import Into Extension Center (`插件中心`)**:
->    - **If you have Desktop GUI / Computer-Use / Browser Extension automation** capable of operating `<browser>://extensions`: open `<chosenBrowser.extensionsUrl>`, toggle on **开发者模式 (Developer mode)**, and locally import `~/.github-issue-triage-agent/extension` directly!
->    - **If your browser tool is sandboxed from internal `chrome://` / `quark://` pages** (standard browser security boundary): guide the user to complete the 1-time confirmation using the button method (100% reliable across custom shells like Quark where folder drag-and-drop may be disabled): open `<extensionsUrl>`, turn on **开发者模式**, click **加载已解压的扩展程序**, press **`Ctrl+V` + Enter** in the folder picker address bar, and click **选择文件夹**! Remind them they can invoke `/browser` afterwards to collaborate on live GitHub Issues.
+> **REAL-WORLD BOUNDARY & DIRECTIVES FOR AI AGENTS (Antigravity, Claude Code, Cursor, Codex, OpenClaw):**
+> 1. **Respect Browser Security Boundaries (Do NOT Over-Promise)**:
+>    All Chromium browsers (`夸克 Quark`, `Edge`, `Chrome`, `Brave`) prohibit external scripts and webview subagents (`/browser`) from clicking internal `<browser>://extensions` pages or OS native folder-picker dialogs. Custom browser shells (such as Quark's「我的插件」) also frequently ignore folder drag-and-drop.
+>    - **DO NOT** invoke `/browser` to try opening `quark://extensions` or `chrome://extensions`.
+>    - **DO NOT** recommend dragging folders onto the extensions page.
+>    - **DO NOT** leave unpacked extension files inside temporary `scratch` or `/tmp` folders (cleaning temp files breaks unpacked extensions).
+> 2. **Ask Which Browser First (NEVER Assume Chrome)**:
+>    Run `node scripts/install.mjs --detect-browsers --json` first to scan all browsers installed on the host and **ask the user which browser they use** (and optionally if they want to send their LLM API key right now so you can pre-configure `localConfig.json` for zero setup after import).
+> 3. **Prepare Permanent Directory, Copy Path to Clipboard & Guide 3-Step Button Import**:
+>    Once the user chooses a browser, run `node scripts/install.mjs --browser <chosen_id> --json` to deploy clean unpacked files to `~/.github-issue-triage-agent/extension`, copy that exact path into their clipboard, open the visual 3-step helper page in their chosen browser, and give them the concise **「加载已解压的扩展程序」按钮 + `Ctrl+V`** steps!
 
 ---
 
-## 1. Step-by-Step Local Import Workflow
+## 1. Standard Agent Preparation Workflow
 
-### Step 1: Detect Host Browsers
 ```bash
+# Step 1: Clone & scan installed host browsers (does NOT open any browser yet)
 git clone https://github.com/YeChenglin8888/github-issue-extension.git
 cd github-issue-extension
-
 node scripts/install.mjs --detect-browsers --json
+
+# Step 2: Ask the user which detected browser they use (e.g. quark / edge / chrome)
+#         and optionally whether they want to pre-fill an API key (DeepSeek / OpenAI / Gemini / Qwen / SiliconFlow / keyless Ollama)
+
+# Step 3: Deploy to permanent ~/.github-issue-triage-agent/extension, copy path to clipboard & open guide page
+node scripts/install.mjs --browser <chosen_id> --json
+# Or with zero-click API key pre-configuration:
+node scripts/install.mjs --browser <chosen_id> --preset deepseek --api-key "<USER_KEY>" --json
 ```
-Returns `"status": "AWAITING_USER_BROWSER_CHOICE"` with `detectedBrowsers` and `osDefaultBrowser`.
 
-### Step 2: Ask the Host User Which Browser
-Present the `detectedBrowsers` list (marking `[系统默认]`) and ask which browser they want to locally import the plugin into (optionally asking if they want to pre-fill an LLM API key).
+### Exact 3-Step User Import Instructions (Output Clearly to User)
+1. 在你选择的浏览器打开扩展管理页（夸克：`quark://extensions` 或右上角插件图标 → 我的插件；Edge：`edge://extensions`；Chrome：`chrome://extensions`），开启 **「开发者模式」**。
+2. 点击 **「加载已解压的扩展程序」** 按钮（按钮选择 100% 兼容所有浏览器）。
+3. 在弹出的文件夹选择框顶部地址栏直接按 **`Ctrl+V` + 回车**（永久目录 `~/.github-issue-triage-agent/extension` 已在剪贴板中），点击右下角 **「选择文件夹」** 即可（仅需首次操作 1 次，之后永久常驻插件中心，点开即用）。
 
-### Step 3: Build Local Import Packages & Trigger Browser + Explorer
-```bash
-node scripts/install.mjs --browser <chosen_id_or_exe_path> --json
-
-# Optional zero-click API key pre-seeding:
-node scripts/install.mjs --browser <chosen_id_or_exe_path> --preset deepseek --api-key "<USER_KEY>" --json
-```
-Produces in `~/.github-issue-triage-agent/`:
-- `extension/` — Permanent unpacked extension folder (pre-selected in File Explorer & copied to clipboard)
-- `github-issue-extension.zip` — Root-level `manifest.json` ZIP package for local drag-and-drop or Store upload
-- `github-issue-extension.crx` — Locally packed CRX archive (when Chrome/Edge CLI packer is available on host)
-
-### Step 4: Final Reply & `/browser` Guidance
-1. Confirm that local import packages are ready in `~/.github-issue-triage-agent/`, File Explorer is open with `extension` highlighted, and the visual guide tab is open in their chosen browser.
-2. If your agent runtime could not click `<browser>://extensions` directly, give the 2-second local import finish:
-   - Open `<extensionsUrl>` (e.g., `quark://extensions` / `edge://extensions` / `chrome://extensions`, 1-click copyable on the guide page) and enable **开发者模式**;
-   - **Drag the highlighted `extension` folder directly into the browser page** (or click **加载已解压的扩展程序** → **`Ctrl+V` + Enter**).
-   - Once imported, the plugin permanently resides in their top-right **插件中心列表** (click-and-use on any page!) and auto-opens its Welcome tab.
-3. Remind the user they can use **`/browser`** whenever they want you to interactively browse and triage GitHub Issues with them.
+> Note: Only suggest `/browser` if the user asks you to browse or test live `https://github.com/...` Issue pages *after* importing, never for `quark://` or `chrome://` internal pages.
 
 ---
 
-## 2. CI / Verification Commands
+## 2. Verification & Unit Testing Commands
 
 ```bash
-node scripts/verify.mjs --json                  # Verify Manifest V3, asset paths, JS syntax & ESM graph
-node scripts/install.mjs --headless-test --json # Headless Chromium CDP Extensions.loadUnpacked smoke test
-node scripts/pack.mjs                           # Build dist/github-issue-extension.zip
+npm test                        # Run Node built-in unit tests (tests/core.test.mjs)
+npm run verify                  # Verify Manifest V3, asset paths, JS syntax & ESM module graph
+node scripts/verify.mjs --json  # Machine-readable JSON verification output
+npm run pack                    # Package clean dist/github-issue-extension.zip
 ```
+
+---
+
+## 3. Architecture & Dual-Persona Overview
+
+| Persona (`role`) | Target User | Core Capabilities |
+| :--- | :--- | :--- |
+| **`maintainer`** | Repository Maintainers | Completeness check (`0–100`), verified duplicate/PR search (`get_issue_or_pr_detail`), stack-trace file localization + recent commit regression hints, real repo labels + `CODEOWNERS` assignees, reply drafts, and 1-click Markdown triage brief export. |
+| **`contributor`** | Open-Source Contributors | Competing PR & assignee collision check, difficulty & scope estimate, exact file/line modification blueprint, local test/PR rules (`CONTRIBUTING.md` + `package.json`), professional claim drafts, and **1-click "Copy Fix Prompt for AI Coding Agent"** handoff! |

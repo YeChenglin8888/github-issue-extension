@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Issue Triage Agent for GitHub",
+  "name": "GitHub Issue Triage Agent",
   "version": "1.0.0",
-  "description": "Triage GitHub issues with completeness checks, duplicate search, code links, and reply drafts for maintainers and contributors.",
+  "description": "面向仓库维护者与开源贡献者双视角的 GitHub Issue 自主调查、查重定位与回复辅助浏览器插件。",
   "permissions": [
     "storage",
     "tabs",
@@ -22,11 +22,12 @@
     "https://api.deepseek.com/*",
     "https://dashscope.aliyuncs.com/*",
     "https://api.siliconflow.cn/*",
-    "https://openrouter.ai/*"
+    "https://openrouter.ai/*",
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "optional_host_permissions": [
-    "https://*/*",
-    "http://localhost/*"
+    "https://*/*"
   ],
   "background": {
     "service_worker": "background.js",

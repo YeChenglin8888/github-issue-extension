@@ -1,16 +1,14 @@
 # GitHub Issue Triage Agent
 
-> Zero-build Chrome/Chromium Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues (Dual-Persona: **Repository Maintainer** & **Open-Source Contributor**).
+> Zero-build Chrome/Chromium Manifest V3 Autonomous ReAct Agent Extension for GitHub Issues, featuring dedicated **Repository Maintainer** and **Open-Source Contributor** personas, 8 GitHub investigation tools, inline Shadow DOM dashboard, `/issues` list radar, Chrome Side Panel Copilot, and 1-click AI Coding Agent fix-prompt handoff.
 
-## Local Extension Import Protocol for AI Agents
-1. Run `node scripts/install.mjs --detect-browsers --json` to detect all Chromium browsers installed on the host + OS default browser (Quark/夸克, Edge, Chrome, Brave, Doubao, etc.).
-2. **ASK the host user which detected browser they want to locally import into** (never assume Chrome!).
-3. Run `node scripts/install.mjs --browser <chosen_id_or_path> --json` — prepares permanent `~/.github-issue-triage-agent/extension` + `.zip` + `.crx`, copies the folder path to clipboard, pops open File Explorer highlighting `extension`, and opens the visual local-import guide in their chosen browser.
-4. If the agent has GUI/Computer-Use capability over `<browser>://extensions`, perform the local import directly; otherwise guide the user to drag the highlighted `extension` folder (or `Ctrl+V` in `加载已解压的扩展程序`) into `<browser>://extensions` with Developer Mode ON, and mention `/browser` for GitHub web collaboration.
+## Realistic Agent-Assisted Setup Protocol
+1. Run `node scripts/install.mjs --detect-browsers --json` to scan installed Chromium browsers on the host (`Quark/夸克`, `Edge`, `Chrome`, `Brave`, etc.) and ask the user which browser they use (never assume Chrome!).
+2. Run `node scripts/install.mjs --browser <chosen_id> --json` (optionally with `--preset <name> --api-key <key>`) to copy unpacked runtime files permanently to `~/.github-issue-triage-agent/extension`, copy that path to clipboard, and open a visual 3-step guide in their browser.
+3. Because browsers block AI agents from clicking internal `<browser>://extensions` pages or OS folder dialogs (and custom UIs like Quark ignore folder drag-and-drop), concisely instruct the user to open `<extensionsUrl>`, enable **开发者模式**, click **加载已解压的扩展程序**, press **`Ctrl+V` + Enter**, and click **选择文件夹**.
 
 ## Key Entrypoints
-- [AGENTS.md](./AGENTS.md): Full local extension import protocol, browser discovery, `--api-key` pre-seeding, and module map.
-- [scripts/install.mjs](./scripts/install.mjs): Multi-browser detector, local folder/ZIP/CRX builder, Explorer highlighter & visual guide launcher.
-- [scripts/verify.mjs](./scripts/verify.mjs): Deterministic syntax, Manifest V3, and ESM module graph verifier (`--json`).
-- [README.md](./README.md): Simplified Chinese documentation.
+- [AGENTS.md](./AGENTS.md): Realistic setup boundary, CLI commands, unit test runner (`npm test`), and module map.
+- [README.md](./README.md): Simplified Chinese documentation and product design overview.
 - [README_EN.md](./README_EN.md): English documentation.
+- [tests/core.test.mjs](./tests/core.test.mjs): Zero-dependency unit tests (`node --test`).

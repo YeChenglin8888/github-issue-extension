@@ -6,8 +6,8 @@
   "private": true,
   "scripts": {
     "start": "node scripts/install.mjs",
-    "install:browser": "node scripts/install.mjs",
     "setup": "node scripts/install.mjs",
+    "test": "node --test tests/core.test.mjs",
     "verify": "node scripts/verify.mjs",
     "verify:json": "node scripts/verify.mjs --json",
     "pack": "node scripts/pack.mjs"

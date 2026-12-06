@@ -60,15 +60,13 @@ export const DEFAULT_SETTINGS = {
   customRules: ''
 };
 
-let localSeedChecked = false;
-
 export async function getSettings() {
-  const data = await chrome.storage.sync.get(DEFAULT_SETTINGS);
-  const merged = { ...DEFAULT_SETTINGS, ...data };
+  const data = await chrome.storage.sync.get({ ...DEFAULT_SETTINGS, _localSeedChecked: false });
+  const { _localSeedChecked, ...merged } = { ...DEFAULT_SETTINGS, ...data };
 
   // Support zero-click pre-seeded localConfig.json written by scripts/install.mjs
-  if (!merged.apiKey && !localSeedChecked) {
-    localSeedChecked = true;
+  // Persists _localSeedChecked in chrome.storage.sync (no ephemeral SW global variable)
+  if (!merged.apiKey && !_localSeedChecked) {
     try {
       const url = chrome.runtime.getURL('localConfig.json');
       const res = await fetch(url);
@@ -76,12 +74,13 @@ export async function getSettings() {
         const seed = await res.json();
         if (seed && typeof seed === 'object') {
           const next = { ...merged, ...seed };
-          await chrome.storage.sync.set(next);
+          await chrome.storage.sync.set({ ...next, _localSeedChecked: true });
           return next;
         }
       }
+      await chrome.storage.sync.set({ _localSeedChecked: true });
     } catch {
-      // localConfig.json is optional; ignore when absent
+      await chrome.storage.sync.set({ _localSeedChecked: true }).catch(() => {});
     }
   }
 
@@ -195,25 +194,38 @@ async function invokeOpenAIStep({
     body.response_format = { type: 'json_object' };
   }
 
+  const headers = { 'Content-Type': 'application/json' };
+  const cleanKey = (settings.apiKey || '').trim();
+  if (cleanKey) {
+    headers.Authorization = `Bearer ${cleanKey}`;
+  }
+
   let res = await fetch(url, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${settings.apiKey.trim()}`
-    },
+    headers,
     body: JSON.stringify(body),
     signal
   });
+
+  // Auto-degrade gracefully if selected model does not support Function Calling (`tools`)
+  // (e.g., reasoning-only models like deepseek-reasoner or lightweight local Ollama models)
+  if (!res.ok && res.status === 400 && body.tools) {
+    delete body.tools;
+    delete body.tool_choice;
+    res = await fetch(url, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(body),
+      signal
+    });
+  }
 
   // Fallback for OpenAI-compatible providers that reject response_format
   if (!res.ok && body.response_format) {
     delete body.response_format;
     res = await fetch(url, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${settings.apiKey.trim()}`
-      },
+      headers,
       body: JSON.stringify(body),
       signal
     });
