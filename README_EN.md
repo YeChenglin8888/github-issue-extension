@@ -10,9 +10,19 @@
 [![Dual Persona](https://img.shields.io/badge/Persona-Maintainer_%26_Contributor-0969da)](./agent/prompts.js)
 [![Zero Dependencies](https://img.shields.io/badge/Tests-Node_Built--in_Test_Suite-15803d)](./tests/core.test.mjs)
 
-[简体中文](./README.md) · **English** · [AGENTS.md](./AGENTS.md)
+[简体中文](./README.md) · **English** · [Design Rationale](./docs/DESIGN_RATIONALE.md) · [AGENTS.md](./AGENTS.md)
 
 </div>
+
+---
+
+## Live UI Preview
+
+### 1. Repository Maintainer View (ReAct Tool Trace, Completeness Check, Regression Localization & Reply Drafts)
+![Maintainer Mode Preview](./docs/screenshots/maintainer-view.png)
+
+### 2. Open-Source Contributor View + Persistent Side Panel Workspace
+![Contributor Mode and Side Panel Workspace](./docs/screenshots/contributor-workspace.png)
 
 > [!NOTE]
 > **🤖 Note for AI Assistants (Antigravity / Claude Code / Cursor / Codex):**

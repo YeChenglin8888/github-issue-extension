@@ -255,6 +255,10 @@ html, body {
   color: var(--muted);
 }
 
+.verdict-row .badge {
+  max-width: none;
+}
+
 .stream {
   flex: 1;
   overflow-y: auto;

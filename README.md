@@ -10,9 +10,19 @@
 [![Dual Persona](https://img.shields.io/badge/Persona-Maintainer_%26_Contributor-0969da)](./agent/prompts.js)
 [![Zero Dependencies](https://img.shields.io/badge/Tests-Node_Built--in_Test_Suite-15803d)](./tests/core.test.mjs)
 
-**简体中文** · [English](./README_EN.md) · [AGENTS.md (AI 辅助准备协议)](./AGENTS.md)
+**简体中文** · [English](./README_EN.md) · [产品与架构设计思考](./docs/DESIGN_RATIONALE.md) · [AGENTS.md](./AGENTS.md)
 
 </div>
+
+---
+
+## 界面实机预览
+
+### 1. 仓库维护者视角（Maintainer Mode — 自主工具取证轨迹 / 完整度体检 / 回归定位 / 回复草稿）
+![Maintainer Mode Preview](./docs/screenshots/maintainer-view.png)
+
+### 2. 开源贡献者视角 + 右侧常驻多轮工作台（Contributor Mode & Side Panel Workspace）
+![Contributor Mode and Side Panel Workspace](./docs/screenshots/contributor-workspace.png)
 
 > [!NOTE]
 > **🤖 致 AI 助手（Antigravity / Claude Code / Cursor / Codex）的辅助导入说明：**
