@@ -60,8 +60,9 @@ function extractExeFromCommand(cmdStr) {
 }
 
 export function classifyBrowserByExe(exePath, fallbackName = '') {
-  const base = path.basename(exePath).toLowerCase();
-  if (NON_CHROMIUM_EXES.has(base)) return null;
+  const normalizedPath = String(exePath || '').replace(/\\/g, '/');
+  const base = path.posix.basename(normalizedPath).toLowerCase();
+  if (!base || NON_CHROMIUM_EXES.has(base)) return null;
 
   if (base === 'chrome.exe' || base.includes('google chrome') || base === 'google-chrome') {
     return { id: 'chrome', name: 'Google Chrome', extensionsUrl: 'chrome://extensions' };
@@ -97,7 +98,7 @@ export function classifyBrowserByExe(exePath, fallbackName = '') {
   const cleanId = base.replace(/\.exe$/i, '').replace(/[^a-z0-9_-]/g, '') || 'custom';
   return {
     id: cleanId,
-    name: fallbackName || path.basename(exePath, path.extname(exePath)),
+    name: fallbackName || path.posix.basename(normalizedPath, path.posix.extname(normalizedPath)),
     extensionsUrl: 'chrome://extensions'
   };
 }
